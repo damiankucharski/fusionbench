@@ -1,35 +1,43 @@
-# two_pathways
+# Two different routes to the same outcome
 
-Four latent conditions form two disjoint routes. The label is positive if A and B hold, or if C and D hold.
+Think of two routes to a positive outcome. The first requires A and B together. The second requires C and D together. Either complete route is enough.
 
-Standard panel `standard-v6` · group `structured_rules` · `capability_probe`. Default bank has **12 providers** and **2 classes**. The suggested headline metric is `macro_f1`. Provider columns in order are `a_d0`, `a_d1`, `a_d2`, `b_d0`, `b_d1`, `b_d2`, `c_d0`, `c_d1`, …, `d_d2`.
+Strong evidence for A and C alone completes neither route. Equally strong evidence for A and B completes the first. A method that only counts the number of supported conditions treats those cases alike.
 
-## What this tests
+## Try it
 
-Test whether fusion discovers two alternative paths and tolerates cases where only one path can explain the label.
-
-Decisive case in this generator. A positive case where only the second pathway is satisfied.
-
-## Oracle
-
-Under the default independent-bit prior, form one product per path and combine the path probabilities with noisy OR. With prevalence interventions, the oracle sums detector likelihoods over the reweighted Boolean states.
-
-Both `fit_oracle` and `test_oracle` contain probability arrays with one row per example and one column per class.
-
-## Example draw
-
-![Provider Brier scores and a diagnostic view for two_pathways](figures/two_pathways.png)
-
-Default parameters, 4,096 generated rows per split, seed 1729. Left: empirical class-summed Brier loss for each provider on fit and test, plus the test loss of the untrained provider mean. Lower is better. Right: paired mean-fusion and oracle probabilities. The diagonal marks agreement. This is one draw for inspection.
+Make cases that succeed only via C and D rare during fitting. Check whether the method still recognizes that second route on held-out cases.
 
 ```python
 from fusionbench import generate_dataset
 
 bank = generate_dataset("two_pathways", n_per_split=4_096, seed=1729)
-print(bank.meta["effective_parameters"])
+variant = generate_dataset("two_pathways", n_per_split=4_096, seed=1729, decisive_fraction=0.05)
+
+# First case in the modified dataset. Rows are models and columns are classes.
+print(variant.test_preds[0].round(2))
+print("Observed class:", variant.test_y[0])
 ```
 
-Load the fixed `reference-v1` bank offline with `load_reference_dataset("two_pathways")`. It contains 128 fit and 128 test rows from seed 1729. See [reference provenance](../reference-provenance.md) for checksums and replay details.
+## What happens on a sample of 4,096 cases?
+
+![Two different routes to the same outcome. Provider scores and the scenario diagnostic.](figures/two_pathways.png)
+
+On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
+
+On the right, find the average model prediction on the horizontal axis. The vertical axis gives the positive probability from the known generation rule (the oracle). Above the diagonal, the average was too low. Darker cells contain more test cases.
+
+The sample uses the default settings and seed 1729.
+
+## How the generator works
+
+Four latent conditions form two disjoint routes. The label is positive if A and B hold, or if C and D hold.
+
+Decisive case in this generator. A positive case where only the second pathway is satisfied.
+
+Under the default independent-bit prior, form one product per path and combine the path probabilities with noisy OR. With prevalence interventions, the oracle sums detector likelihoods over the reweighted Boolean states.
+
+The generator records this reference probability for every class and example in `fit_oracle` and `test_oracle`. Use it to evaluate your fusion rule after fitting.
 
 ## Generator parameters
 
@@ -37,10 +45,18 @@ Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and
 
 | Parameter | Default | Effect |
 | --- | --- | --- |
-| `name` | `null` | Optional display name recorded on the generated dataset. |
+| `name` | `null` | Optional name for this dataset. |
 | `positive_prevalence` | `null` | Target positive-class fraction in [0, 1]. Null preserves its natural prevalence. |
 | `decisive_fraction` | `null` | Target fraction of decisive cases within the eligible label, in [0, 1]. Null preserves the natural conditional fraction. Settings assigning positive mass to impossible cases are rejected. |
-| `accuracy` | `0.9` | Nominal strength of the individual detector or provider before fusion. In multiclass Gaussian generators this controls separation and is not a guarantee of observed top-1 accuracy. |
+| `accuracy` | `0.9` | Probability that an individual detector correctly identifies the binary condition it observes. Finite samples will vary. |
 | `rep` | `3` | Number of independent detectors observing each latent Boolean condition. |
+
+## Dataset reference
+
+Scenario ID: `two_pathways`. The default configuration has 12 models and 2 classes. The benchmark reports `macro_f1` as its primary metric. The provider columns are `a_d0`, `a_d1`, `a_d2`, `b_d0`, `b_d1`, `b_d2`, `c_d0`, `c_d1`, …, `d_d2`.
+
+Standard panel `standard-v6` · group `structured_rules` · `capability_probe`.
+
+Load the fixed `reference-v1` bank offline with `load_reference_dataset("two_pathways")`. It contains 128 fit and 128 test rows from seed 1729. See [reference provenance](../reference-provenance.md) for checksums and replay details.
 
 [Generator source](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/gates.py) · [Scenario catalog](../scenarios.md)

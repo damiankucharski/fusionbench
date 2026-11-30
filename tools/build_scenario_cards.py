@@ -92,7 +92,7 @@ def plot_detail(fig, ax, bank, scenario_id):
         fig.colorbar(
             plot_confusion(ax, bank), ax=ax, label="Fraction within true class"
         )
-        return "Right: test confusion matrix for the provider mean, normalized within each true class."
+        return "On the right, pick a row for a true class. Read across to see which classes the average prediction chose for those cases. Entries off the diagonal are mistakes."
     if scenario_id in {"native_switch", "native_close_switch"}:
         scenario = get_scenario(scenario_id)
         grid = np.linspace(0.001, 0.999, 200)
@@ -105,7 +105,7 @@ def plot_detail(fig, ax, bank, scenario_id):
         )
         ax.set(xlabel="Operand A", ylabel="Operand B", title="Planted switch law")
         fig.colorbar(image, ax=ax, label="Positive label probability")
-        return "Right: conditional label law over operand probabilities. This grid illustrates the rule, including scores outside the sampled support."
+        return "On the right, choose one score on each axis. The color gives the chance of a positive label under the switch rule. The chart shows the rule over the whole grid, including values between the scores the generator samples."
     if scenario_id == "compositional_switch":
         roles = get_scenario(scenario_id).roles
         a, b, c, d = bank.test_preds[:, roles, 1].T
@@ -129,7 +129,7 @@ def plot_detail(fig, ax, bank, scenario_id):
             title="Activation of the two branches",
         )
         fig.colorbar(ax.collections[0], ax=ax, label="Positive label probability")
-        return "Right: each test row mapped to the minima of the two branches. The larger minimum sets the oracle probability."
+        return "On the right, each dot represents one case. The axes show the lower score in each pair. The color follows whichever pair has the larger value."
     if scenario_id == "miscalibration":
         for i in (0, bank.n_models - 1):
             scores = bank.test_preds[:, i, 1]
@@ -153,7 +153,7 @@ def plot_detail(fig, ax, bank, scenario_id):
             title="Test reliability by logit scale",
         )
         ax.legend(fontsize=8)
-        return "Right: reliability of the weakest and strongest logit multipliers in ten equal-width probability bins. Empty bins are omitted."
+        return "On the right, follow the two models with the smallest and largest logit multipliers. Near the diagonal, the frequency of positive labels matches the reported probability. Each point averages cases in one of ten probability intervals."
     groups = bank.meta.get("evaluation_groups", {}).get("test", {})
     if "scene_id" in groups:
         _, scenes = np.unique(groups["scene_id"], return_inverse=True)
@@ -164,7 +164,7 @@ def plot_detail(fig, ax, bank, scenario_id):
             ylabel="Test scenes",
             title="Event prevalence by scene",
         )
-        return "Right: observed positive fraction in each test scene. Each scene contributes once."
+        return "On the right, each scene is counted once. The first bar counts scenes with few or no positive cases. Bars farther right identify scenes where the event is more common."
     mean_score = bank.test_preds[:, :, 1].mean(axis=1)
     q = bank.test_oracle[:, 1]
     points = ax.hexbin(
@@ -185,7 +185,7 @@ def plot_detail(fig, ax, bank, scenario_id):
         title="Mean fusion versus test oracle",
     )
     fig.colorbar(points, ax=ax, label="Rows (log scale)")
-    return "Right: paired mean-fusion and oracle probabilities. The diagonal marks agreement."
+    return "On the right, find the average model prediction on the horizontal axis. The vertical axis gives the positive probability from the known generation rule (the oracle). Above the diagonal, the average was too low. Darker cells contain more test cases."
 
 
 def plot_card(scenario_id, bank):
@@ -207,6 +207,10 @@ def markdown_card(scenario_id, cls, card, definitions):
     example = (
         f'bank = generate_dataset("{scenario_id}", n_per_split={ROWS:_}, seed={SEED})'
     )
+    options = ", ".join(
+        f"{key}={value!r}" for key, value in card["try_parameters"].items()
+    )
+    variant = f'variant = generate_dataset("{scenario_id}", n_per_split={ROWS:_}, seed={SEED}, {options})'
     if standard:
         reference = load_reference_dataset(scenario_id)
         access = (
@@ -222,9 +226,13 @@ def markdown_card(scenario_id, cls, card, definitions):
         provider_names += f", …, `{bank.model_ids[-1]}`"
     source = cls.__module__.replace(".", "/") + ".py"
     parameters = parameter_defaults(cls)
+    descriptions = dict(definitions, name="Optional name for this dataset.")
+    if bank.task == "multiclass":
+        descriptions["accuracy"] = (
+            "Controls how much the true class stands out in the noisy scores. Increasing it typically improves each model’s accuracy."
+        )
     parameter_rows = [
-        f"| `{key}` | `{json.dumps(default)}` | "
-        f"{'Optional display name recorded on the generated dataset.' if key == 'name' else definitions[key]} |"
+        f"| `{key}` | `{json.dumps(default)}` | {descriptions[key]} |"
         for key, default in parameters.items()
     ]
     parameter_table = "\n".join(parameter_rows)
@@ -240,35 +248,44 @@ def markdown_card(scenario_id, cls, card, definitions):
         else "Additional generator"
     )
     caption = plot_card(scenario_id, bank)
-    return f"""# {scenario_id}
+    return f"""# {card["title"]}
 
-{card["mechanism"]}
+{card["intro"]}
 
-{classification}. Default bank has **{bank.n_models} providers** and **{bank.n_classes} classes**. The suggested headline metric is `{bank.meta["primary_metric"]}`. Provider columns in order are {provider_names}.
+{card["example"]}
 
-## What this tests
+## Try it
 
-{card["use"]}{decisive}
-
-## Oracle
-
-{card["oracle"]}
-
-{("Both `fit_oracle` and `test_oracle` contain probability arrays with one row per example and one column per class." if bank.test_oracle is not None else "Both `fit_oracle` and `test_oracle` are `None`.")}
-
-## Example draw
-
-![Provider Brier scores and a diagnostic view for {scenario_id}](figures/{scenario_id}.png)
-
-Default parameters, {ROWS:,} generated rows per split, seed {SEED}. Left: empirical class-summed Brier loss for each provider on fit and test, plus the test loss of the untrained provider mean. Lower is better. {caption} This is one draw for inspection.
+{card["use"]}
 
 ```python
 from fusionbench import generate_dataset
 
 {example}
-print(bank.meta["effective_parameters"])
+{variant}
+
+# First case in the modified dataset. Rows are models and columns are classes.
+print(variant.test_preds[0].round(2))
+print("Observed class:", variant.test_y[0])
 ```
-{access}
+
+## What happens on a sample of 4,096 cases?
+
+![{card["title"]}. Provider scores and the scenario diagnostic.](figures/{scenario_id}.png)
+
+On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
+
+{caption}
+
+The sample uses the default settings and seed {SEED}.
+
+## How the generator works
+
+{card["mechanism"]}{decisive}
+
+{card["oracle"]}
+
+{("The generator records this reference probability for every class and example in `fit_oracle` and `test_oracle`. Use it to evaluate your fusion rule after fitting." if bank.test_oracle is not None else "The dataset stores `None` in `fit_oracle` and `test_oracle`. Use the held-out labels to score your method.")}
 
 ## Generator parameters
 
@@ -277,6 +294,13 @@ Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and
 | Parameter | Default | Effect |
 | --- | --- | --- |
 {parameter_table}
+
+## Dataset reference
+
+Scenario ID: `{scenario_id}`. The default configuration has {bank.n_models} models and {bank.n_classes} classes. The benchmark reports `{bank.meta["primary_metric"]}` as its primary metric. The provider columns are {provider_names}.
+
+{classification}.
+{access}
 
 [Generator source](https://github.com/damiankucharski/fusionbench/blob/main/{source}) · [Scenario catalog](../scenarios.md)
 """

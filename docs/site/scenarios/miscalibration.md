@@ -1,33 +1,41 @@
-# miscalibration
+# Right class, wrong confidence
 
-Providers first report calibrated binary evidence. Distinct positive multipliers then stretch or shrink their log odds, preserving class decisions.
+Two classifiers can make equally good yes/no decisions while one routinely sounds more certain. Here each provider’s probabilities are stretched or compressed on the log-odds scale.
 
-Standard panel `standard-v6` · group `evidence_calibration` · `operational_stress`. Default bank has **6 providers** and **2 classes**. The suggested headline metric is `log_loss`. Provider columns in order are `m0`, `m1`, `m2`, `m3`, `m4`, `m5`.
+For example, doubling the log odds turns 75% into 90%. Both reports predict the same class, so accuracy cannot detect the change. Log loss can, especially when the confident answer is wrong.
 
-## What this tests
+## Try it
 
-Use log loss to detect distortions that individual accuracy misses. Set temperature_range to zero for the calibrated control.
-
-## Oracle
-
-Undo each multiplier and accumulate detector likelihood ratios. The historical endpoint at temperature_range = 1 retains its original clipping behavior for reproducibility.
-
-Both `fit_oracle` and `test_oracle` contain probability arrays with one row per example and one column per class.
-
-## Example draw
-
-![Provider Brier scores and a diagnostic view for miscalibration](figures/miscalibration.png)
-
-Default parameters, 4,096 generated rows per split, seed 1729. Left: empirical class-summed Brier loss for each provider on fit and test, plus the test loss of the untrained provider mean. Lower is better. Right: reliability of the weakest and strongest logit multipliers in ten equal-width probability bins. Empty bins are omitted. This is one draw for inspection.
+Set the temperature range to zero to remove the distortion, then increase it while monitoring log loss and the reliability plot.
 
 ```python
 from fusionbench import generate_dataset
 
 bank = generate_dataset("miscalibration", n_per_split=4_096, seed=1729)
-print(bank.meta["effective_parameters"])
+variant = generate_dataset("miscalibration", n_per_split=4_096, seed=1729, temperature_range=0.0)
+
+# First case in the modified dataset. Rows are models and columns are classes.
+print(variant.test_preds[0].round(2))
+print("Observed class:", variant.test_y[0])
 ```
 
-Load the fixed `reference-v1` bank offline with `load_reference_dataset("miscalibration")`. It contains 128 fit and 128 test rows from seed 1729. See [reference provenance](../reference-provenance.md) for checksums and replay details.
+## What happens on a sample of 4,096 cases?
+
+![Right class, wrong confidence. Provider scores and the scenario diagnostic.](figures/miscalibration.png)
+
+On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
+
+On the right, follow the two models with the smallest and largest logit multipliers. Near the diagonal, the frequency of positive labels matches the reported probability. Each point averages cases in one of ten probability intervals.
+
+The sample uses the default settings and seed 1729.
+
+## How the generator works
+
+Providers first report calibrated binary evidence. Distinct positive multipliers then stretch or shrink their log odds, preserving class decisions.
+
+Undo each multiplier and accumulate detector likelihood ratios. The historical endpoint at temperature_range = 1 retains its original clipping behavior for reproducibility.
+
+The generator records this reference probability for every class and example in `fit_oracle` and `test_oracle`. Use it to evaluate your fusion rule after fitting.
 
 ## Generator parameters
 
@@ -35,9 +43,17 @@ Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and
 
 | Parameter | Default | Effect |
 | --- | --- | --- |
-| `name` | `null` | Optional display name recorded on the generated dataset. |
+| `name` | `null` | Optional name for this dataset. |
 | `k` | `6` | Number of providers (positive integer). |
-| `accuracy` | `0.78` | Nominal strength of the individual detector or provider before fusion. In multiclass Gaussian generators this controls separation and is not a guarantee of observed top-1 accuracy. |
+| `accuracy` | `0.78` | Probability that an individual detector correctly identifies the binary condition it observes. Finite samples will vary. |
 | `temperature_range` | `1.0` | Exponent in [0, 1] applied to the evenly spaced logit multipliers from 0.5 to 2.5. Zero makes all multipliers one. |
+
+## Dataset reference
+
+Scenario ID: `miscalibration`. The default configuration has 6 models and 2 classes. The benchmark reports `log_loss` as its primary metric. The provider columns are `m0`, `m1`, `m2`, `m3`, `m4`, `m5`.
+
+Standard panel `standard-v6` · group `evidence_calibration` · `operational_stress`.
+
+Load the fixed `reference-v1` bank offline with `load_reference_dataset("miscalibration")`. It contains 128 fit and 128 test rows from seed 1729. See [reference provenance](../reference-provenance.md) for checksums and replay details.
 
 [Generator source](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/calibration.py) · [Scenario catalog](../scenarios.md)

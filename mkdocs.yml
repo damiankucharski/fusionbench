@@ -14,45 +14,45 @@ nav:
   - Scenarios:
     - Catalog: scenarios.md
     - Evidence and calibration:
-      - committee: scenarios/committee.md
-      - miscalibration: scenarios/miscalibration.md
-      - multiclass_committee: scenarios/multiclass_committee.md
+      - "When independent models agree": scenarios/committee.md
+      - "Right class, wrong confidence": scenarios/miscalibration.md
+      - "Combining independent clues about several classes": scenarios/multiclass_committee.md
     - Pool selection:
-      - deadweight: scenarios/deadweight.md
-      - needle: scenarios/needle.md
-      - redundant_pool: scenarios/redundant_pool.md
-      - stratified_pool: scenarios/stratified_pool.md
+      - "When some models know nothing": scenarios/deadweight.md
+      - "Finding three useful models among a hundred": scenarios/needle.md
+      - "Finding apparent improvements by chance": scenarios/redundant_pool.md
+      - "Can selection overfit even when the splits are balanced?": scenarios/stratified_pool.md
     - Dependence between errors:
-      - saturated: scenarios/saturated.md
-      - correlated: scenarios/correlated.md
-      - calibrated_suppressor: scenarios/calibrated_suppressor.md
-      - polarity_fault: scenarios/polarity_fault.md
-      - similar_classes_38: scenarios/similar_classes_38.md
+      - "How much can another strong model add?": scenarios/saturated.md
+      - "When eight opinions repeat the same error": scenarios/correlated.md
+      - "Why a useful model can deserve a negative weight": scenarios/calibrated_suppressor.md
+      - "When a confident sensor points the wrong way": scenarios/polarity_fault.md
+      - "When models confuse classes 3 and 8": scenarios/similar_classes_38.md
     - Structured rules:
-      - hardveto: scenarios/hardveto.md
-      - hardrescue: scenarios/hardrescue.md
-      - weakest_link: scenarios/weakest_link.md
-      - two_pathways: scenarios/two_pathways.md
-      - parity: scenarios/parity.md
-      - compound: scenarios/compound.md
-      - native_switch: scenarios/native_switch.md
-      - native_close_switch: scenarios/native_close_switch.md
-      - compositional_switch: scenarios/compositional_switch.md
+      - "A positive signal that safety can veto": scenarios/hardveto.md
+      - "One condition can rescue a positive case": scenarios/hardrescue.md
+      - "One missing condition breaks the chain": scenarios/weakest_link.md
+      - "Two different routes to the same outcome": scenarios/two_pathways.md
+      - "When disagreement is the signal": scenarios/parity.md
+      - "A rescue helps only if the safety check passes": scenarios/compound.md
+      - "Choose the score farther from a cutoff": scenarios/native_switch.md
+      - "Choose the score nearer a cutoff": scenarios/native_close_switch.md
+      - "Pick the stronger of two pairs": scenarios/compositional_switch.md
     - Context routing:
-      - gated_experts: scenarios/gated_experts.md
-      - rare_specialist: scenarios/rare_specialist.md
-      - selective_fallback: scenarios/selective_fallback.md
+      - "Which expert should you listen to?": scenarios/gated_experts.md
+      - "A model worth listening to on rare cases": scenarios/rare_specialist.md
+      - "What does a report of 50% mean?": scenarios/selective_fallback.md
     - Transfer shift:
-      - environment_shortcut: scenarios/environment_shortcut.md
-      - cloned_shortcut: scenarios/cloned_shortcut.md
-      - rare_shortcut_noise: scenarios/rare_shortcut_noise.md
+      - "A shortcut that changes between environments": scenarios/environment_shortcut.md
+      - "Six votes can come from one shortcut": scenarios/cloned_shortcut.md
+      - "When the useful exception grows and the shortcut fades": scenarios/rare_shortcut_noise.md
     - Grouped sampling:
-      - grouped_rare_event: scenarios/grouped_rare_event.md
-      - shared_error_bloc: scenarios/shared_error_bloc.md
-      - rare_scene_specialist: scenarios/rare_scene_specialist.md
+      - "A thousand rows can come from far fewer scenes": scenarios/grouped_rare_event.md
+      - "When several models miss the same scene": scenarios/shared_error_bloc.md
+      - "A specialist that shines on a few whole scenes": scenarios/rare_scene_specialist.md
     - Additional generators:
-      - multiclass_provider_panel: scenarios/multiclass_provider_panel.md
-      - shared_confusion_panel: scenarios/shared_confusion_panel.md
+      - "Combining smooth probabilities with vote counts": scenarios/multiclass_provider_panel.md
+      - "Choose which classes look alike": scenarios/shared_confusion_panel.md
   - Evaluate a fusion method: evaluation.md
   - Group and score scenarios: scoring.md
   - Add a scenario: extend.md

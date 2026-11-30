@@ -1,6 +1,6 @@
 # Editorial descriptions. The generator reads defaults and bank metadata from the API.
 parameters:
-  accuracy: Nominal strength of the individual detector or provider before fusion. In multiclass Gaussian generators this controls separation and is not a guarantee of observed top-1 accuracy.
+  accuracy: Probability that an individual detector correctly identifies the binary condition it observes. Finite samples will vary.
   k: Number of providers (positive integer).
   n_classes: Number of class columns (positive integer, at least two, with a minimum of three for the provider panels).
   corr: Correlation of Gaussian noise conditional on the label. Zero removes the shared noise in the block.
@@ -81,135 +81,263 @@ parameters:
 
 scenarios:
   committee:
-    mechanism: Draw a uniform binary label, then generate independent Gaussian evidence for it. Each provider reports its calibrated positive probability.
-    use: Establish how fusion accumulates complementary evidence when every provider is useful. Vary pool size and detector strength independently.
-    oracle: Sum the providers’ log odds and apply the logistic function. The balanced prior contributes zero log odds.
+    try_parameters: {"k": 2}
+    title: "When independent models agree"
+    intro: "Two models examine the same case. Each puts the chance of a positive result at 75%. Their average is still 75%. Should the second opinion increase your confidence?"
+    example: "Here it should. Positive and negative cases are equally likely, the models are calibrated, and each gets a fresh noisy measurement. A report of 75% changes even odds to 3 to 1. Two such reports give 9 to 1, or **90%**. If the second model reports 25% instead, the two pieces of evidence cancel and the answer returns to 50%."
+    mechanism: The generator flips a fair coin to choose the true class. Each model then gets its own noisy reading. Readings tend to be higher for positives and lower for negatives. A model turns its reading into a probability. Across many cases on which it reports about 75%, roughly three in four are positive. This property is called calibration.
+    use: "Start with two models, then try ten with the same individual accuracy. Compare the probabilities as well as the class decisions. Both 75% and 90% predict the positive class, so accuracy alone misses the difference."
+    oracle: The oracle is the answer you could give if you knew exactly how the reports were generated. Here you can compute it by multiplying the odds from each independent reading. For a probability p, the odds are p/(1 − p). A model that reports 50% contributes a factor of one, so it leaves the other evidence unchanged.
   deadweight:
+    try_parameters: {"n_bad": 0}
+    title: "When some models know nothing"
+    intro: "Four models have information about the label. Six more give answers close to 50% regardless of the case. What happens when you put all ten on equal footing?"
+    example: "Suppose the four useful models report 80% and the six others report 50%. The mean falls to 62%. The six extra answers have made a positive prediction sound less certain even though they supplied no evidence against it."
     mechanism: A block of calibrated detectors observes the binary label. The rest report independent random scores concentrated near 0.5.
-    use: Measure whether a method can discard irrelevant providers without discarding useful evidence. Keep the good block fixed while growing the bad block.
+    use: "Keep the four useful models and add uninformative ones. Check whether confidence deteriorates before the predicted class changes."
     oracle: Sum the log odds of the informative providers only. The ignored reports contribute a likelihood ratio of one.
   needle:
+    try_parameters: {"n_bad": 7}
+    title: "Finding three useful models among a hundred"
+    intro: "Only three of the hundred models at the default settings see anything related to the label. With a small fitting set, some of the other 97 can still look good by chance."
+    example: "If you rank the models using 50 labeled cases, you give 97 irrelevant models a chance to land near the top. A good fit score alone tells you little about whether you found one of the three useful ones. The provider names reveal the roles for inspection, so keep names out of model selection when testing discovery."
     mechanism: The deadweight generator with a much wider pool. Under defaults only 3 of 100 providers observe the label.
-    use: Stress feature selection and overfitting under a large search space. Compare methods at matched fit sizes and report the size of the selected subset.
+    use: "Keep three useful models and vary the number of distractors or the number of labeled fitting cases. Record test performance and which models were selected."
     oracle: Sum the log odds of the three informative providers at defaults. The same rule applies when their number is changed.
   saturated:
+    try_parameters: {"corr": 0.2}
+    title: "How much can another strong model add?"
+    intro: "Six strong classifiers see nearly the same evidence about each case. When one makes a mistake, the others often make it too."
+    example: "Imagine that all six assign high probability to the same wrong class. Agreement usually helps when observations are independent. Here much of the agreement comes from the same disturbance in all six models."
     mechanism: High-strength multiclass predictors share most of their Gaussian logit noise. Additional columns often repeat the first provider’s evidence.
-    use: Check how much fusion helps when individual performance is already high. Report improvement over one provider alongside inference cost.
+    use: "Compare fusion with a single model while reducing the shared noise. Count how many providers the method needs for the gain it achieves."
     oracle: The Gaussian class posterior rescales the pooled log evidence to account for the common noise.
   correlated:
+    try_parameters: {"corr": 0.0}
+    title: "When eight opinions repeat the same error"
+    intro: "Eight models share a source of error. Two others get independent observations. All ten can have the same individual accuracy, but their votes carry different amounts of new information."
+    example: "If eight models favor a positive label and the other two favor a negative label, a vote count looks decisive. The interpretation changes if those eight are nearly copies of one another. The two independent observations deserve more attention than their number suggests."
     mechanism: One block shares Gaussian noise conditional on the label. Outside that block, reports retain the same marginal accuracy and have independent noise.
-    use: Sweep correlation with fixed marginal accuracy to isolate dependence from quality. A large correlated block should have less influence than the same number of independent providers.
+    use: "Increase the correlation within the group of eight while holding each model’s accuracy fixed. This isolates the cost of counting shared evidence several times."
     oracle: A binary Gaussian discriminant uses the inverse covariance to discount repeated evidence.
   calibrated_suppressor:
+    try_parameters: {"corr": 0.0}
+    title: "Why a useful model can deserve a negative weight"
+    intro: "Two models both predict the label better than chance. One has a stronger signal, but the same disturbance moves both scores. Can the weaker model help you correct the stronger one?"
+    example: "When both readings rise together, part of the rise can come from their shared noise. A rise in the strong reading alone tells a different story. In this generator the best joint rule can subtract some of the weaker reading even though that reading is useful on its own."
     mechanism: Two calibrated Gaussian providers have unequal signal strength. At high correlation the weaker one can help subtract noise from the stronger one.
-    use: Compare zero correlation with 0.85 to test whether the fusion family can exploit a negative joint coefficient even when both providers are individually informative.
+    use: "Compare independent readings with strongly correlated ones. A method restricted to positive weights can lose information in the second setting."
     oracle: Apply the joint Gaussian likelihood ratio with covariance-adjusted coefficients, including a negative coefficient when the suppression condition holds.
   polarity_fault:
+    try_parameters: {"fault_rate": 0.0}
+    title: "When a confident sensor points the wrong way"
+    intro: "One sensor occasionally reverses the direction of its evidence. Six others keep their direction but share some noise."
+    example: "A very high score from the unstable sensor has two explanations. It might be strong positive evidence, or strong negative evidence that got flipped. More extreme scores cannot remove the second possibility."
     mechanism: One detector occasionally flips its evidence sign. The other six provide stable Gaussian evidence with a common noise component.
-    use: Test how a method treats a very confident report that can have the wrong polarity. Sweep fault frequency separately from the stable block’s correlation.
+    use: "Change the flip rate while keeping the other sensors fixed. Inspect cases where the unstable sensor strongly disagrees with the rest."
     oracle: Use the sign-flip mixture likelihood for the faulty source plus the Gaussian discriminant for the stable block. The faulty source’s log evidence is bounded when flips can occur.
   hardveto:
+    try_parameters: {"decisive_fraction": 0.8}
+    title: "A positive signal that safety can veto"
+    intro: "An event counts as positive only if it is both present and safe. Some detectors look for presence. Others look for safety."
+    example: "Suppose the combined presence detectors give a 90% chance of presence and the safety detectors give a 10% chance of safety. Under the default independent conditions the chance of both is **9%**. An average of the two numbers gives 50%."
     mechanism: The positive label requires both presence and safety. Separate groups of detectors observe these two conditions.
-    use: Test a rule that must reject a present but unsafe case even when the presence detectors agree.
+    use: "Look specifically at cases where the event is present but unsafe. Increase their share among negative examples to test whether the method learned the veto."
     oracle: Under default independent bits, multiply the detector-derived presence and safety posteriors. With a prevalence or decisive-case intervention, integrate over Boolean states under the reweighted prior.
     decisive: A negative case with presence and failed safety.
   hardrescue:
+    try_parameters: {"decisive_fraction": 0.8}
+    title: "One condition can rescue a positive case"
+    intro: "Several different conditions can produce the same positive label. Each condition has its own detectors. One well-supported condition is enough."
+    example: "With three independent conditions whose probabilities are 90%, 10% and 10%, the chance that at least one holds is about **92%**. Averaging the three numbers would give only 37%."
     mechanism: Any one of several latent conditions can trigger the positive label. Each condition has its own replicated detectors.
-    use: Measure the ability to retain a single supported positive condition when other conditions appear absent.
+    use: "Compare cases with one active condition to those with several. A method that depends on broad agreement can miss the first group."
     oracle: Under default independent bits, subtract the product of all absence probabilities from one. With a prevalence or decisive-case intervention, integrate the OR label over the reweighted latent count distribution.
     decisive: A positive case with exactly one active condition.
   weakest_link:
+    try_parameters: {"m": 2}
+    title: "One missing condition breaks the chain"
+    intro: "A positive outcome requires every condition to hold. Several noisy detectors observe each link in the chain."
+    example: "Even if four independent conditions each have a 90% chance of holding, the chance that **all four** hold is about 66%. A single much weaker link brings that probability down further."
     mechanism: Every latent condition must hold for a positive label. Each has its own group of detectors.
-    use: Test conjunctions of increasing depth and cases in which one failed condition must override many supported ones.
+    use: "Increase the number of required conditions and inspect negative cases in which only one failed. These are the cases a simple vote can most easily miss."
     oracle: Under default independent bits, multiply the condition posteriors. With a prevalence or decisive-case intervention, integrate the conjunction under the reweighted latent count distribution.
     decisive: A negative case with exactly one failed condition.
   two_pathways:
+    try_parameters: {"decisive_fraction": 0.05}
+    title: "Two different routes to the same outcome"
+    intro: "Think of two routes to a positive outcome. The first requires A and B together. The second requires C and D together. Either complete route is enough."
+    example: "Strong evidence for A and C alone completes neither route. Equally strong evidence for A and B completes the first. A method that only counts the number of supported conditions treats those cases alike."
     mechanism: Four latent conditions form two disjoint routes. The label is positive if A and B hold, or if C and D hold.
-    use: Test whether fusion discovers two alternative paths and tolerates cases where only one path can explain the label.
+    use: "Make cases that succeed only via C and D rare during fitting. Check whether the method still recognizes that second route on held-out cases."
     oracle: Under the default independent-bit prior, form one product per path and combine the path probabilities with noisy OR. With prevalence interventions, the oracle sums detector likelihoods over the reweighted Boolean states.
     decisive: A positive case where only the second pathway is satisfied.
   parity:
+    try_parameters: {"second_accuracy": 0.55}
+    title: "When disagreement is the signal"
+    intro: "Two hidden switches determine the label. The result is positive when exactly one switch is on. Separate detectors observe each switch."
+    example: "Knowing that the first switch is on tells you nothing about the label while the second switch is equally likely to be on or off. Knowing both switch states determines the label. Ranking detectors individually can therefore miss a useful pair."
     mechanism: A balanced pair of latent bits determines the label by XOR. Detectors report each bit separately. With balanced bits, a detector of either bit alone has no marginal label information.
-    use: Test interaction discovery when ranking the providers one at a time cannot identify the useful combination. Weaken only the second bit to vary the information in the interaction.
+    use: "Reduce the accuracy of detectors for the second switch. A successful method needs information about both switches."
     oracle: For bit posteriors a and b, evaluate a(1 − b) + (1 − a)b.
   compound:
+    try_parameters: {"decisive_fraction": 0.1}
+    title: "A rescue helps only if the safety check passes"
+    intro: "A case is positive if either the main condition or a backup condition holds, provided it also passes a safety check."
+    example: "When the main condition fails, evidence for the backup should raise the prediction on a safe case. The same backup evidence cannot rescue an unsafe case. The value of one detector depends on what the others measured."
     mechanism: The label requires safety and at least one of a core or rescue condition. Detectors observe each of those three conditions separately.
-    use: Test whether a method can express a rescue inside a veto instead of treating the three groups as interchangeable votes.
+    use: "Change how often the backup is the only successful route. Inspect those rescued cases alongside cases rejected by safety."
     oracle: Under the default independent-bit prior, multiply the safety posterior by the noisy OR of core and rescue. Prevalence interventions reweight the Boolean patterns before posterior inference.
     decisive: A positive case with rescue and safety but without the core condition.
   gated_experts:
+    try_parameters: {"acc_select": 0.55}
+    title: "Which expert should you listen to?"
+    intro: "Two experts take turns being useful. A third model tells you which region the case probably belongs to. Its score concerns the region, while the experts’ scores concern the label."
+    example: "Suppose expert A reports 90% and expert B reports 10%. If the selector gives an 80% chance that B is the active expert, the combined probability is **26%**. Simply averaging the two experts would give 50% regardless of the selector."
     mechanism: A noisy selector reports the probability of a latent region. In each region one expert observes the label while the other predicts an independent distractor.
-    use: Compare input-dependent routing with fixed weighting. Reduce selector accuracy to test routing under uncertain context.
+    use: "Weaken the selector while keeping expert quality fixed. This tests whether a method uses context and handles uncertainty about which expert applies."
     oracle: Mix the expert probabilities row by row using the selector probability s, as (1 − s) × expert A + s × expert B.
   native_switch:
+    try_parameters: {"material_fraction": 0.8}
+    title: "Choose the score farther from a cutoff"
+    intro: "Six scores arrive for each case. Two matter. The generator picks whichever of those two lies farther from a fixed cutoff, then uses that score as the chance of a positive label."
+    example: "The cutoff is about 0.422. With relevant scores of 0.10 and 0.60, the generator picks **0.10**. Move the second score to 0.90 and it picks **0.90**. The same first model can win or lose depending on the other model’s answer."
     mechanism: Two anonymous operands and four distractors form six provider columns. At the default label law, the operand farther from 27/64 sets the probability of a positive label.
-    use: Diagnose whether a method can find a confidence switch and the two relevant inputs. The additive-logit endpoint provides a control on the same feature distribution.
+    use: "Vary how often the two scores differ substantially. Near ties give little evidence about which rule was used."
     oracle: Take the farther operand, breaking ties in favor of A, and interpolate with the additive-logit control using mixing. The control is sigmoid(0.2 + 0.7 × logit(A) + 0.7 × logit(B)).
   native_close_switch:
+    try_parameters: {"material_fraction": 0.8}
+    title: "Choose the score nearer a cutoff"
+    intro: "Two of six scores matter. The generator picks the relevant score nearer a cutoff of about 0.422 and uses it as the chance of a positive label."
+    example: "For scores of 0.10 and 0.60, the closer one is **0.60**. Change 0.60 to 0.90 and the closer one becomes **0.10**. The companion scenario native_switch makes the opposite choice on the same pair."
     mechanism: The same anonymous feature generator as native_switch uses the operand closer to 27/64 at its default label law.
-    use: Test whether a search can discover the opposite comparator on the same reports and whether it defaults to always choosing the more extreme score.
+    use: "Compare the two scenarios with the same seed and role settings. This tests whether a method can learn both directions of switching."
     oracle: Take the closer operand, breaking ties in favor of A, and interpolate with the additive-logit control using mixing. The control is sigmoid(0.2 + 0.7 × logit(A) + 0.7 × logit(B)).
   compositional_switch:
+    try_parameters: {"law": "logit"}
+    title: "Pick the stronger of two pairs"
+    intro: "Four of the six models form two pairs. Each pair contributes its lower score, and the higher of those two contributions sets the probability of a positive label."
+    example: "Suppose the pairs report (0.90, 0.20) and (0.55, 0.60). Their lower scores are 0.20 and 0.55, so the answer is **0.55**. Raising 0.90 to 0.99 does nothing because the other member of its pair still limits it."
     mechanism: Four of six anonymous scores determine the default label probability through max(min(A, B), min(C, D)). The corner component produces cases where individual operands matter.
-    use: Test structural search for nested operators and compare with an additive-logit label law on coupled draws.
+    use: "Change how frequently the generator presents cases that distinguish the operands. Compare with the additive rule on the same score inputs."
     oracle: Evaluate the planted max/min expression at composition, or the configured additive-logit control at logit.
   miscalibration:
+    try_parameters: {"temperature_range": 0.0}
+    title: "Right class, wrong confidence"
+    intro: "Two classifiers can make equally good yes/no decisions while one routinely sounds more certain. Here each provider’s probabilities are stretched or compressed on the log-odds scale."
+    example: "For example, doubling the log odds turns 75% into 90%. Both reports predict the same class, so accuracy cannot detect the change. Log loss can, especially when the confident answer is wrong."
     mechanism: Providers first report calibrated binary evidence. Distinct positive multipliers then stretch or shrink their log odds, preserving class decisions.
-    use: Use log loss to detect distortions that individual accuracy misses. Set temperature_range to zero for the calibrated control.
+    use: "Set the temperature range to zero to remove the distortion, then increase it while monitoring log loss and the reliability plot."
     oracle: Undo each multiplier and accumulate detector likelihood ratios. The historical endpoint at temperature_range = 1 retains its original clipping behavior for reproducibility.
   multiclass_committee:
+    try_parameters: {"k": 2}
+    title: "Combining independent clues about several classes"
+    intro: "Several providers each give a probability for every class. They observe independent noisy clues about the same true class."
+    example: "Two providers can both favor class A but have different runners-up. Agreement on A across independent observations can make the joint answer more decisive than the arithmetic mean of their probability vectors."
     mechanism: Draw a uniform class label. Independent Gaussian logit vectors boost the correct class before the providers report normalized probabilities.
-    use: Use as a multiclass evidence-accumulation control before adding shared errors or class-specific confusions.
+    use: "Start here when testing multiclass fusion. Increase the number of providers before moving on to settings with shared errors or particular pairs of confusable classes."
     oracle: Combine the independent Gaussian logits via a strength-weighted product of reported class probabilities, normalized across the classes.
   similar_classes_38:
+    try_parameters: {"deviation_mix": 1.0}
+    title: "When models confuse classes 3 and 8"
+    intro: "Three models classify ten synthetic categories. For a true 3 the generator moves the strongest wrong-class score toward 8. For a true 8 it moves that score toward 3."
+    example: "Consider a true 3 for which a model gives class 3 a probability of 0.45. Swapping the scores of two wrong classes leaves that 0.45 intact. It changes which alternative the model proposes. If all three models make 8 the plausible alternative, a fusion method can learn something from that pattern."
     mechanism: Three providers classify ten synthetic classes. On affected rows, classes 3 and 8 share each other as the injected destination at defaults. This uses simulated reports with no images.
-    use: Test cross-class correction on shared confusion. Increase deviation_mix to replace some shared destinations with provider-specific ones and check whether corrections still transfer.
+    use: "Increase the share of provider-specific destinations. Look at errors for 3 and 8 separately because a change concentrated in two classes can be small in the overall score."
     oracle: No provider-conditioned oracle is exposed. The injected confusion matrix specifies one mechanism, while the observed scores also depend on difficulty, shared noise, temperature and voting.
   rare_specialist:
+    try_parameters: {"region_prevalence": 0.02}
+    title: "A model worth listening to on rare cases"
+    intro: "A generalist helps everywhere. A specialist helps in one region and guesses elsewhere. A third report gives a noisy clue about whether the case is in that region."
+    example: "At the default settings about one in ten cases belongs to the specialist’s region. A global ranking mostly measures how the specialist behaves on the other nine. Its usefulness on the rare cases can disappear in that average."
     mechanism: A stable generalist, a regional specialist and a noisy routing cue report binary scores. The specialist is at chance outside its region.
-    use: Test a method’s ability to use a specialist whose gain is diluted in a global ranking. Change regional prevalence and cue accuracy independently.
+    use: "Vary the region frequency and the cue accuracy separately. Those changes test different problems: seeing enough specialist cases and recognizing them when they occur."
     oracle: Sum the binary vote likelihoods over the unobserved region using the observed cue.
   redundant_pool:
+    try_parameters: {"positive_control": true}
+    title: "Finding apparent improvements by chance"
+    intro: "One anchor model already gives the true positive probability in the default setting. Other candidates can resemble the label on the fitting examples, but they add no information once you know the anchor score."
+    example: "Suppose one of fifteen candidates beats the anchor on a small fitting set. The benchmark lets you check whether that apparent gain survives a fresh draw. A separate control gives exactly one candidate genuinely useful information."
     mechanism: An informative anchor is joined by anonymous candidates. The null candidates add no conditional label information. The positive control introduces one informed candidate.
-    use: Measure how often a wide search selects apparent improvements caused by fit noise. Pair the null with the positive control to check whether selection still detects real signal.
+    use: "Grow the candidate pool with the positive control off and then turn it on. A good selection method should avoid false discoveries and still find a real improvement."
     oracle: Return the anchor posterior in the null arm. In the positive arm, return the informed candidate’s report, which already incorporates the anchor posterior and the extra vote likelihood.
   environment_shortcut:
+    try_parameters: {"test_mix": [0.8, 0.1, 0.1]}
+    title: "A shortcut that changes between environments"
+    intro: "One model is equally reliable everywhere. A second one tends to agree with the label in one environment, guesses in another, and tends to give the opposite answer in a third."
+    example: "The default fit set draws 80% of its cases from the aligned environment. The test set draws 80% from the reversed one. A method can learn the shortcut accurately on fit and still suffer on test."
     mechanism: A stable vote and a shortcut vote predict the binary label. The shortcut can align with, ignore or oppose the label in three environments. Fit and test mix those environments differently.
-    use: Compare stationary and shifted mixtures to separate ordinary selection error from failure caused by changes in the shortcut’s reliability.
+    use: "First use identical environment proportions on both splits. Then change only the test mixture to measure the effect of the shift."
     oracle: Condition on the two reports and average over the current split’s environment mixture. The target mixture is known to the generator.
   selective_fallback:
+    try_parameters: {"mechanism": "random"}
+    title: "What does a report of 50% mean?"
+    intro: "A fallible model sometimes returns 50% because it is unavailable. It can also return 50% when it is available but uncertain. A second model always gives a report."
+    example: "If fallback happens mostly on difficult cases, a 50% report carries information about the difficulty of the case. If it happens at random, the same number has a different interpretation."
     mechanism: A reference provider and a fallible provider see the same task. The fallible provider may output a neutral fallback, also used by genuinely uncertain reports. Fallback can depend on hidden difficulty.
-    use: Test whether a method can handle informative missingness. Compare difficulty-dependent and random fallback, with and without the exposed availability flag.
+    use: "Keep the fallback rate fixed and change which rows receive it. Then expose the availability flag to see how much uncertainty came from the two meanings of 50%."
     oracle: Marginalize latent difficulty and unavailable or genuinely neutral states consistent with the reports. If the availability flag is exposed, condition on it as well.
   cloned_shortcut:
+    try_parameters: {"test_reversal_probability": 0.0}
+    title: "Six votes can come from one shortcut"
+    intro: "Two models provide stable evidence. Six others follow a shortcut. On a cloned row all six shortcut models repeat one vote, and at deployment their votes can reverse together."
+    example: "At the default settings a six-to-two majority can reflect a single shared observation. A method that trusts the majority during fitting is especially exposed when the shortcut changes direction."
     mechanism: Two stable reports compete with six shortcut reports that can share a common vote. At test time the common shortcut can reverse.
-    use: Separate repeated shortcut evidence from the effect of test reversal. Set clone probability or reversal probability to zero for controls on the corresponding mechanism.
+    use: "Vary cloning and test reversal independently. Turning off reversal tests the effect of repeated evidence even when the shortcut keeps its direction."
     oracle: Use split-specific likelihoods for the stable and joint shortcut votes. Treat repeated votes as dependent observations.
   rare_shortcut_noise:
+    try_parameters: {"region_test": 0.05, "shortcut_test": 1.0, "provider_noise_test": 0.0}
+    title: "When the useful exception grows and the shortcut fades"
+    intro: "A specialist helps on a small set of cases, while another model reports a shortcut. Both can look predictive during fitting for quite different reasons."
+    example: "With default settings the specialist region grows from 5% of fit examples to 50% of test examples. Meanwhile the shortcut goes from active on every fit row to inactive on every test row, and the generalist and specialist votes also get noisier."
     mechanism: A generalist, regional specialist, region cue and shortcut report votes. The split settings independently change regional prevalence, shortcut activity, provider sign flips and observed-label noise.
-    use: Vary one axis first, then combine shifts to measure how a fusion rule handles sparse evidence for a legitimate region and a strong but transient shortcut.
+    use: "Start by matching all fit and test settings. Then change region frequency, shortcut activity, provider noise or label noise one at a time before combining them."
     oracle: Enumerate all 16 vote patterns, compute clean-label likelihoods and integrate the configured label flip to obtain the observed-label posterior for each split.
   stratified_pool:
+    try_parameters: {"specialization": 0.0}
+    title: "Can selection overfit even when the splits are balanced?"
+    intro: "Eight models report binary scores. Both splits balance labels and evidence strengths by construction. One provider can receive extra weight in the rule that generates the label."
+    example: "If the mean report is 0.50, provider 0 reports 0.85 and specialization is 0.25, the true event probability is **0.5875**. With specialization at zero the mean itself is exactly right."
     mechanism: Eight symmetric providers report one of two evidence strengths. Fit and test both stratify by strength and observed label. Provider 0 can contribute extra signal beyond the mean.
-    use: Isolate fit selection noise in matched strata. Set specialization to zero for an exact mean control or increase the fit sample count at fixed specialization.
+    use: "Set specialization to zero and vary the fit size. Any improvement over the mean on the fitting rows then has a known explanation to check against fresh test rows."
     oracle: Interpolate the mean of all eight reports with provider 0 using specialization. The generator exposes the full finite support.
   grouped_rare_event:
+    try_parameters: {"scene_size": 16}
+    title: "A thousand rows can come from far fewer scenes"
+    intro: "Imagine predictions on several patches from the same scene. Nearby patches can all contain the event, or all be difficult for the same model. The generator captures this by sharing signal and noise within a scene."
+    example: "At the default of eight rows per scene, 128 fitting rows cover just 16 scenes. A model that excels on two unusual scenes can look good on many rows while having little evidence that the advantage repeats elsewhere."
     mechanism: Eight providers report rare-event probabilities. Rows in a scene share latent signal and part of each residual. Providers can also share residual noise with one another and specialize on a subset of scenes.
-    use: Vary the number of independent scenes as well as row count. Hold out complete scenes to measure transfer when positive evidence is clustered.
+    use: "Count independent scenes as well as rows. Compare models on fresh scenes and inspect how positive events are distributed across them."
     oracle: No report-conditioned oracle is exposed in Dataset. The generating probability in the sample latent state uses the scene and row signal and can support separate conditional-risk diagnostics. Scene identifiers are available as diagnostic groups for each split.
   shared_error_bloc:
+    try_parameters: {"bloc_size": 2}
+    title: "When several models miss the same scene"
+    intro: "Eight models predict rare events in groups of related rows. By default six models share much of the same error. The other two provide a comparison outside that group."
+    example: "A scene-level disturbance can move several models in the same direction on several rows. That can look like agreement among models and repeated confirmation across rows, even though both have a common source."
     mechanism: A grouped rare-event control with equal residual scales, no active specialist, and shared errors among the first six latent providers at defaults.
-    use: Test whether repeatedly seeing the same residual makes fusion overcount evidence. Sweep bloc size at fixed marginal residual scale.
+    use: "Vary how many models share the error while keeping their individual noise scales equal. Inspect test loss by scene as well as across all rows."
     oracle: No report-conditioned oracle is exposed in Dataset. The latent event probability from sample depends on the unobserved signal.
   rare_scene_specialist:
+    try_parameters: {"specialist_rate": 0.05}
+    title: "A specialist that shines on a few whole scenes"
+    intro: "One of eight models gives the true event probability on its specialist scenes. Which scenes activate it is hidden from the fusion method."
+    example: "At the default activation rate of 20%, a small fitting set may contain only a handful of specialist scenes. Eight patches from one such scene show the advantage repeatedly, but only in one setting."
     mechanism: A grouped rare-event control with equal residual scales and no common residual across providers at defaults. One designated provider reports the exact latent event probability on a minority of scenes.
-    use: Test whether the fit bank contains enough independent specialist scenes to discover a conditional advantage.
+    use: "Vary the number of independent fitting scenes and the specialist rate. Check whether a gain survives on fresh scenes."
     oracle: No report-conditioned oracle is exposed in Dataset. The specialist’s exact latent event probability applies only on its active scenes, and the active region is private.
   multiclass_provider_panel:
+    try_parameters: {"votes": [0, 0]}
+    title: "Combining smooth probabilities with vote counts"
+    intro: "Three models classify the same cases, but they report their answers differently. One returns continuous probabilities and the other two can report fractions from a finite vote."
+    example: "A seven-vote model can report zero votes for a class that a continuous model gives a small positive probability. That difference can come from rounding through sampling even when both start with similar evidence."
     mechanism: Three providers combine shared and private class-logit noise with a true-class boost that weakens on hard examples. Providers differ in signal strength, temperature and vote resolution.
-    use: Test heterogeneous multiclass reports. Disable voting while keeping the latent examples fixed to isolate the effect of probability quantization.
+    use: "Turn voting off and on at a fixed seed. This isolates the effect of limited reporting precision from changes in the underlying examples."
     oracle: No analytic posterior is exposed. The latent difficulty and vote draws affect the observed distributions and would need to be integrated for a report-conditioned oracle.
   shared_confusion_panel:
+    try_parameters: {"n_classes": 3, "strength": 1.0, "shared_matrix": [[0, 1, 0], [1, 0, 0], [0, 0, 0]]}
+    title: "Choose which classes look alike"
+    intro: "This generator lets you decide where the most plausible wrong answer goes. Supply a matrix whose rows are true classes and whose columns are preferred wrong classes."
+    example: "For a true class A, give B all the destination weight and enable swaps. Each affected provider moves its largest wrong-class score to B while keeping the score of A fixed. Provider-specific matrices can make one model favor C instead."
     mechanism: Extend the multiclass provider panel with controlled class-to-class confusions by swapping two incorrect class scores. A shared matrix gives common destinations and optional provider matrices add deviations.
-    use: Specify classes whose errors are related across providers and test cross-class correction. The default strength of zero is the no-injection control. Set a nonzero strength and a populated destination matrix to activate the mechanism.
+    use: "Compare zero swap strength with a populated matrix at full strength. This tests whether a method can use the identities of competing classes as well as the probability given to the leading class."
     oracle: No analytic posterior is exposed. The destination matrices define injected confusions in the generator, and do not by themselves determine the posterior given the reports.
