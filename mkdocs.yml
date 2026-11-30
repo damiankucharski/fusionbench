@@ -1,4 +1,5 @@
 site_name: FusionBench
+site_url: https://damiankucharski.github.io/fusionbench/
 site_description: Controlled prediction banks for evaluating classification fusion
 docs_dir: docs/site
 strict: true
