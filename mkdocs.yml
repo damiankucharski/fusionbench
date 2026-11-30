@@ -6,12 +6,53 @@ strict: true
 theme:
   name: readthedocs
   highlightjs: false
-  navigation_depth: 2
+  navigation_depth: 3
 nav:
   - Start here: index.md
   - Generate and store datasets: datasets.md
   - Reference data provenance: reference-provenance.md
-  - Scenario catalog: scenarios.md
+  - Scenarios:
+    - Catalog: scenarios.md
+    - Evidence and calibration:
+      - committee: scenarios/committee.md
+      - miscalibration: scenarios/miscalibration.md
+      - multiclass_committee: scenarios/multiclass_committee.md
+    - Pool selection:
+      - deadweight: scenarios/deadweight.md
+      - needle: scenarios/needle.md
+      - redundant_pool: scenarios/redundant_pool.md
+      - stratified_pool: scenarios/stratified_pool.md
+    - Dependence between errors:
+      - saturated: scenarios/saturated.md
+      - correlated: scenarios/correlated.md
+      - calibrated_suppressor: scenarios/calibrated_suppressor.md
+      - polarity_fault: scenarios/polarity_fault.md
+      - similar_classes_38: scenarios/similar_classes_38.md
+    - Structured rules:
+      - hardveto: scenarios/hardveto.md
+      - hardrescue: scenarios/hardrescue.md
+      - weakest_link: scenarios/weakest_link.md
+      - two_pathways: scenarios/two_pathways.md
+      - parity: scenarios/parity.md
+      - compound: scenarios/compound.md
+      - native_switch: scenarios/native_switch.md
+      - native_close_switch: scenarios/native_close_switch.md
+      - compositional_switch: scenarios/compositional_switch.md
+    - Context routing:
+      - gated_experts: scenarios/gated_experts.md
+      - rare_specialist: scenarios/rare_specialist.md
+      - selective_fallback: scenarios/selective_fallback.md
+    - Transfer shift:
+      - environment_shortcut: scenarios/environment_shortcut.md
+      - cloned_shortcut: scenarios/cloned_shortcut.md
+      - rare_shortcut_noise: scenarios/rare_shortcut_noise.md
+    - Grouped sampling:
+      - grouped_rare_event: scenarios/grouped_rare_event.md
+      - shared_error_bloc: scenarios/shared_error_bloc.md
+      - rare_scene_specialist: scenarios/rare_scene_specialist.md
+    - Additional generators:
+      - multiclass_provider_panel: scenarios/multiclass_provider_panel.md
+      - shared_confusion_panel: scenarios/shared_confusion_panel.md
   - Evaluate a fusion method: evaluation.md
   - Group and score scenarios: scoring.md
   - Add a scenario: extend.md
