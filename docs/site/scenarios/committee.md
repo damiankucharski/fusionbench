@@ -1,41 +1,53 @@
 # When independent models agree
 
-Two models examine the same case. Each puts the chance of a positive result at 75%. Their average is still 75%. Should the second opinion increase your confidence?
+Two models examine the same case. Each puts the chance of a positive result at 75%. Their average is 75%. Should the agreement make you more confident?
 
-Here it should. Positive and negative cases are equally likely, the models are calibrated, and each gets a fresh noisy measurement. A report of 75% changes even odds to 3 to 1. Two such reports give 9 to 1, or **90%**. If the second model reports 25% instead, the two pieces of evidence cancel and the answer returns to 50%.
+In this scenario it should. The generator first flips a fair coin to pick the label. Each model gets its own noisy reading of that label. A model is calibrated: among cases where it reports about 75%, roughly three quarters are positive. Given the label, the readings are independent. If the second model simply copied the first, hearing 75% twice would give you no extra evidence.
 
-## Try it
+## How to combine two readings by hand
 
-Start with two models, then try ten with the same individual accuracy. Compare the probabilities as well as the class decisions. Both 75% and 90% predict the positive class, so accuracy alone misses the difference.
+A probability of 75% gives **3 to 1 odds** for a positive result on this case: 0.75 divided by 0.25 is 3. Across the whole dataset the generator starts with **1 to 1 odds**. With this balanced starting point and independent readings, you can multiply the odds reported by the models. The **oracle** is the probability obtained using this known rule.
+
+| First model | Second model | Simple average | Combined odds | Oracle probability |
+| --- | --- | --- | --- | --- |
+| 75% | 50% | 62.5% | 3 × 1 = 3 | 3 / (1 + 3) = **75%** |
+| 75% | 75% | 75% | 3 × 3 = 9 | 9 / (1 + 9) = **90%** |
+| 75% | 25% | 50% | 3 × ⅓ = 1 | 1 / (1 + 1) = **50%** |
+
+These are illustrative readings. In the first row the second model has no preference. In the second it independently supports the same answer. In the third its evidence exactly cancels the first reading.
+
+For any number of models, let each *pᵢ* be that model’s probability of a positive label on the same case. The simple average is the sum of those probabilities divided by the number of models. To compute the oracle, convert each probability to odds, multiply, and convert back:
+
+**O = ∏ᵢ [pᵢ / (1 − pᵢ)]**
+
+**P(positive given the reports) = O / (1 + O)**
+
+## How often do the methods get the label right?
+
+The default generator simulates ten models, each designed to classify about 75% of cases correctly on its own. For each of the 4,096 held-out cases below, each method predicts positive if its probability exceeds 50%. Accuracy counts how often that decision matches the observed label.
+
+![Test accuracy: one model 75.85%, average of ten 98.39%, oracle using ten 98.46%.](figures/committee.png)
+
+The first model got **3,107** labels right. Averaging the ten probabilities got **4,030** right. The oracle got **4,033** right. Most of the accuracy gain on this draw came from combining independent observations. The choice of fusion rule changed the total by only 3 correct answers. Accuracy also counts 75% and 90% as the same positive decision, which is why the table above compares probabilities separately.
+
+## Reproduce the chart
 
 ```python
 from fusionbench import generate_dataset
 
-bank = generate_dataset("committee", n_per_split=4_096, seed=1729)
-variant = generate_dataset("committee", n_per_split=4_096, seed=1729, k=2)
-
-# First case in the modified dataset. Rows are models and columns are classes.
-print(variant.test_preds[0].round(2))
-print("Observed class:", variant.test_y[0])
+bank = generate_dataset("committee", k=10, accuracy=0.75,
+                        n_per_split=4_096, seed=1729)
+p = bank.test_preds[:, :, 1]  # One row per case, one column per model
+for name, probability in [
+    ("One model (m0)", p[:, 0]),
+    ("Average of all models", p.mean(axis=1)),
+    ("Oracle using all models", bank.test_oracle[:, 1]),
+]:
+    correct = ((probability > 0.5) == bank.test_y).sum()
+    print(name, correct, "of", len(bank.test_y))
 ```
 
-## What happens on a sample of 4,096 cases?
-
-![When independent models agree. Provider scores and the scenario diagnostic.](figures/committee.png)
-
-On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
-
-On the right, find the average model prediction on the horizontal axis. The vertical axis gives the positive probability from the known generation rule (the oracle). Above the diagonal, the average was too low. Darker cells contain more test cases.
-
-The sample uses the default settings and seed 1729.
-
-## How the generator works
-
-The generator flips a fair coin to choose the true class. Each model then gets its own noisy reading. Readings tend to be higher for positives and lower for negatives. A model turns its reading into a probability. Across many cases on which it reports about 75%, roughly three in four are positive. This property is called calibration.
-
-The oracle is the answer you could give if you knew exactly how the reports were generated. Here you can compute it by multiplying the odds from each independent reading. For a probability p, the odds are p/(1 − p). A model that reports 50% contributes a factor of one, so it leaves the other evidence unchanged.
-
-The generator records this reference probability for every class and example in `fit_oracle` and `test_oracle`. Use it to evaluate your fusion rule after fitting.
+Try changing the number of models to two. At a 50% threshold the simple average and the oracle then agree on the class: both choose positive exactly when the two reports sum to more than one. They can still assign different probabilities, as the worked examples show.
 
 ## Generator parameters
 

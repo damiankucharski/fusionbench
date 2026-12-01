@@ -197,6 +197,93 @@ def plot_card(scenario_id, bank):
     return caption
 
 
+def committee_card(bank):
+    reports = bank.test_preds[:, :, 1]
+    methods = {
+        "One model (m0)": reports[:, 0],
+        "Average of ten": reports.mean(axis=1),
+        "Oracle using ten": bank.test_oracle[:, 1],
+    }
+    total = len(bank.test_y)
+    correct = [int(((p > 0.5) == bank.test_y).sum()) for p in methods.values()]
+    percentages = 100 * np.array(correct) / total
+
+    fig, ax = plt.subplots(figsize=(7, 2.8), layout="constrained")
+    bars = ax.barh(list(methods), percentages, color=["#66839a", "#287981", "#264862"])
+    ax.bar_label(
+        bars,
+        labels=[f"{p:.2f}%" for p in percentages],
+        label_type="edge",
+        padding=-50,
+        color="white",
+        fontsize=11,
+    )
+    ax.invert_yaxis()
+    ax.set(
+        xlim=(0, 100),
+        xticks=[0, 25, 50, 75, 100],
+        xlabel="Percentage of test cases classified correctly",
+    )
+    ax.spines[["top", "right", "left"]].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    fig.savefig(CARDS / "figures" / "committee.png", dpi=150)
+    plt.close(fig)
+
+    single, average, oracle = correct
+    return f"""# When independent models agree
+
+Two models examine the same case. Each puts the chance of a positive result at 75%. Their average is 75%. Should the agreement make you more confident?
+
+In this scenario it should. The generator first flips a fair coin to pick the label. Each model gets its own noisy reading of that label. A model is calibrated: among cases where it reports about 75%, roughly three quarters are positive. Given the label, the readings are independent. If the second model simply copied the first, hearing 75% twice would give you no extra evidence.
+
+## How to combine two readings by hand
+
+A probability of 75% gives **3 to 1 odds** for a positive result on this case: 0.75 divided by 0.25 is 3. Across the whole dataset the generator starts with **1 to 1 odds**. With this balanced starting point and independent readings, you can multiply the odds reported by the models. The **oracle** is the probability obtained using this known rule.
+
+| First model | Second model | Simple average | Combined odds | Oracle probability |
+| --- | --- | --- | --- | --- |
+| 75% | 50% | 62.5% | 3 × 1 = 3 | 3 / (1 + 3) = **75%** |
+| 75% | 75% | 75% | 3 × 3 = 9 | 9 / (1 + 9) = **90%** |
+| 75% | 25% | 50% | 3 × ⅓ = 1 | 1 / (1 + 1) = **50%** |
+
+These are illustrative readings. In the first row the second model has no preference. In the second it independently supports the same answer. In the third its evidence exactly cancels the first reading.
+
+For any number of models, let each *pᵢ* be that model’s probability of a positive label on the same case. The simple average is the sum of those probabilities divided by the number of models. To compute the oracle, convert each probability to odds, multiply, and convert back:
+
+**O = ∏ᵢ [pᵢ / (1 − pᵢ)]**
+
+**P(positive given the reports) = O / (1 + O)**
+
+## How often do the methods get the label right?
+
+The default generator simulates ten models, each designed to classify about 75% of cases correctly on its own. For each of the {total:,} held-out cases below, each method predicts positive if its probability exceeds 50%. Accuracy counts how often that decision matches the observed label.
+
+![Test accuracy: one model {percentages[0]:.2f}%, average of ten {percentages[1]:.2f}%, oracle using ten {percentages[2]:.2f}%.](figures/committee.png)
+
+The first model got **{single:,}** labels right. Averaging the ten probabilities got **{average:,}** right. The oracle got **{oracle:,}** right. Most of the accuracy gain on this draw came from combining independent observations. The choice of fusion rule changed the total by only {oracle - average} correct answers. Accuracy also counts 75% and 90% as the same positive decision, which is why the table above compares probabilities separately.
+
+## Reproduce the chart
+
+```python
+from fusionbench import generate_dataset
+
+bank = generate_dataset("committee", k=10, accuracy=0.75,
+                        n_per_split={ROWS:_}, seed={SEED})
+p = bank.test_preds[:, :, 1]  # One row per case, one column per model
+for name, probability in [
+    ("One model (m0)", p[:, 0]),
+    ("Average of all models", p.mean(axis=1)),
+    ("Oracle using all models", bank.test_oracle[:, 1]),
+]:
+    correct = ((probability > 0.5) == bank.test_y).sum()
+    print(name, correct, "of", len(bank.test_y))
+```
+
+Try changing the number of models to two. At a 50% threshold the simple average and the oracle then agree on the class: both choose positive exactly when the two reports sum to more than one. They can still assign different probabilities, as the worked examples show.
+
+"""
+
+
 def markdown_card(scenario_id, cls, card, definitions):
     bank = generate_dataset(scenario_id, n_per_split=ROWS, seed=SEED)
     standard = scenario_id in STANDARD_SCENARIOS
@@ -247,6 +334,25 @@ def markdown_card(scenario_id, cls, card, definitions):
         if standard
         else "Additional generator"
     )
+    reference_section = f"""## Generator parameters
+
+Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and `seed` controls default to 50,000 rows per split and seed 0. `null` means `None` in Python.
+
+| Parameter | Default | Effect |
+| --- | --- | --- |
+{parameter_table}
+
+## Dataset reference
+
+Scenario ID: `{scenario_id}`. The default configuration has {bank.n_models} models and {bank.n_classes} classes. The benchmark reports `{bank.meta["primary_metric"]}` as its primary metric. The provider columns are {provider_names}.
+
+{classification}.
+{access}
+
+[Generator source](https://github.com/damiankucharski/fusionbench/blob/main/{source}) · [Scenario catalog](../scenarios.md)
+"""
+    if scenario_id == "committee":
+        return committee_card(bank) + reference_section
     caption = plot_card(scenario_id, bank)
     return f"""# {card["title"]}
 
@@ -287,23 +393,7 @@ The sample uses the default settings and seed {SEED}.
 
 {("The generator records this reference probability for every class and example in `fit_oracle` and `test_oracle`. Use it to evaluate your fusion rule after fitting." if bank.test_oracle is not None else "The dataset stores `None` in `fit_oracle` and `test_oracle`. Use the held-out labels to score your method.")}
 
-## Generator parameters
-
-Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and `seed` controls default to 50,000 rows per split and seed 0. `null` means `None` in Python.
-
-| Parameter | Default | Effect |
-| --- | --- | --- |
-{parameter_table}
-
-## Dataset reference
-
-Scenario ID: `{scenario_id}`. The default configuration has {bank.n_models} models and {bank.n_classes} classes. The benchmark reports `{bank.meta["primary_metric"]}` as its primary metric. The provider columns are {provider_names}.
-
-{classification}.
-{access}
-
-[Generator source](https://github.com/damiankucharski/fusionbench/blob/main/{source}) · [Scenario catalog](../scenarios.md)
-"""
+{reference_section}"""
 
 
 def main():
