@@ -815,7 +815,7 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         ax.set(xlabel="Fitting sample size (log scale)", ylabel="Brier loss (↓ better)", title="Overfitting curve in 9-class pooling")
         style_axes(ax)
         ax.legend(loc="center right", fontsize=6.7)
-        return "Each fit size adds examples to the previous fit sample. The solid curves show performance on the same 2,048 held-out rows. The dotted logistic stacking curve shows its fit loss."
+        return "Each fit size adds examples to the previous fit sample. “Stacking LR (fit)” shows loss on those examples. Every other curve uses the same 2,048 held-out rows."
 
     if scenario_id == "noisy_fit_labels":
         # Show fit vs test Brier across methods relative to the fit-oracle floor (memorization boundary)

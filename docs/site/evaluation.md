@@ -133,13 +133,18 @@ sweep generates a single parent bank. A run with 64 and 256 fit rows uses the fi
 and the first 256 rows of **one sampled fit order**. The first 64 examples are
 identical, down to their order, and both points use exactly the same test examples.
 
-The default `sampling="source"` keeps the scenario's sampling design.
+The default `sampling="source"` selects examples from the parent bank as follows.
 
 | Scenario | What a fit size of 64 means |
 | --- | --- |
 | Ordinary row draws, including `prior_shift` | 64 rows drawn without replacement. Rare classes occur at their source frequency *in expectation*. A small fit sample can miss a class entirely. |
 | Scene-based datasets such as `rare_scene_specialist` | With the default scene size of eight, eight complete scenes. Scenes are shuffled as units. A size of 67 includes three rows of a ninth scene. |
 | `stratified_pool` | 16 rows from each combination of label and report amplitude. For sizes indivisible by four, the four counts differ by at most one. |
+
+A prefix samples an existing population. For example, `selective_fallback` sets
+exact counts of hard cases and fallbacks when it builds the parent. Random fit
+prefixes can contain more or fewer hard cases than a newly generated bank of
+that smaller size. Its oracle still describes draws from the parent population.
 
 For a custom evaluation, draw a parent bank once and select fit sizes from it:
 
