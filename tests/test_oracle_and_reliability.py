@@ -74,7 +74,8 @@ def test_reliability_selection(results):
 def test_max_gap_small(results):
     low_cap = results[results.method != "stacking_gbdt"]
     rel = reliability_summary(low_cap)
-    # Fit/test gaps are intentionally large for explicitly shifted domains.
+    # Fit/test gaps are intentionally large for explicitly shifted domains
+    # and high-dimensional stacking overfitting probes.
     shifted = {
         s.name
         for s in default_suite()
@@ -84,6 +85,8 @@ def test_max_gap_small(results):
             "cloned_shortcut",
             "rare_shortcut_noise",
             "prior_shift",
+            "noisy_fit_labels",
+            "high_dim_multiclass",
         )
     }
     assert rel.loc[~rel.scenario.isin(shifted), "max_abs_gap"].max() < 0.05

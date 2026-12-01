@@ -1,0 +1,9 @@
+{
+  "bank_version": "reference-v8",
+  "banks": {
+    "high_dim_multiclass": "de2174a5dbb1f0341c290ea0ffe4b71f92518e13cee1eaa5ffa0fde777ba803f",
+    "noisy_fit_labels": "358eb5f9eb0b872850cf96214de6bb7ee9f7be3208c6eff10befa90bda03f467"
+  },
+  "n_per_split": 128,
+  "seed": 1729
+}

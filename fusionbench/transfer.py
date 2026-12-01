@@ -40,6 +40,7 @@ PRESETS = (
     "standard-v5",
     "standard-v6",
     "standard-v7",
+    "standard-v8",
 )
 CONFIG_KEYS = {
     "schema_version",
@@ -60,7 +61,7 @@ def load_preset(name="smoke"):
     """Read a version-1 configuration shipped inside the installed package."""
     if name not in PRESETS:
         raise ValueError(f"Unknown preset {name!r}; choose from {', '.join(PRESETS)}")
-    version = {"smoke": "smoke-v1", "standard": "standard-v7"}.get(name, name)
+    version = {"smoke": "smoke-v1", "standard": "standard-v8"}.get(name, name)
     path = resources.files("fusionbench").joinpath("presets", f"{version}.yaml")
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 

@@ -94,8 +94,13 @@ Run full benchmark suites, mechanism family slices, parameter intervention sweep
       --n 128 --seed 7 --out results/smoke
 
     # Full context routing family
-    fusionbench run --suite standard-v7 --group context_routing \
+    fusionbench run --suite standard-v8 --group context_routing \
       --methods simple_average top_n caruana stacking_lr stacking_gbdt --n 512 --seed 7 --out results/routing
+
+    # Sample-efficiency curve over fitting sizes (small-N overfitting vs. large-N expressivity)
+    fusionbench sweep --kind sample_efficiency --scenario high_dim_multiclass \
+      --methods simple_average top_n caruana stacking_lr stacking_gbdt \
+      --fit-ns 64 128 256 512 2048 --seeds 0 1 2 --n 4096 --out results/sample-eff
     ```
 
     Outputs `results.csv` (individual scenario rows), `mechanisms.csv` (group summaries), and `run.json` (exact scenario weights and configuration).

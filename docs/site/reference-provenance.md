@@ -1,6 +1,6 @@
 # Reference Provenance
 
-FusionBench bundles **34 fixed offline reference datasets** — one per standard scenario — organized into seven incremental archive collections as the benchmark grew. Each packaged dataset contains 128 fitting rows and 128 test rows generated at seed `1729`.
+FusionBench bundles **36 fixed offline reference datasets** — one per standard scenario — organized into eight incremental archive collections as the benchmark grew. Each packaged dataset contains 128 fitting rows and 128 test rows generated at seed `1729`.
 
 Calling `load_reference_dataset(scenario_id)` verifies both the collection manifest and the archive SHA-256 digest before returning the arrays, ensuring exact offline reproducibility for unit tests and cross-implementation checks.
 
@@ -15,6 +15,7 @@ Calling `load_reference_dataset(scenario_id)` verifies both the collection manif
 | `reference-v5` | 2 | [06dae84](https://github.com/damiankucharski/fusionbench/blob/06dae84ea915910ec496a9f8d86976d0aba7a82a/tools/build_reference.py) |
 | `reference-v6` | 3 | [aaac530](https://github.com/damiankucharski/fusionbench/blob/aaac530c80cef246c27cc710fa8bbb8ff0a35688/tools/build_reference.py) |
 | `reference-v7` | 4 | `standard-v7` (`threshold_asymmetry`, `prior_shift`, `class_specialist`, `difficulty_correlation`) |
+| `reference-v8` | 2 | `standard-v8` (`high_dim_multiclass`, `noisy_fit_labels`) |
 
 ## Rebuilding an Archive Bit-for-Bit
 

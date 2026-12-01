@@ -1,14 +1,14 @@
 # Scenario Catalog & Landscape
 
-FusionBench comprises **34 standard scenarios** partitioned into **seven disjoint mechanism families**, complemented by **two configurable multiclass confusion generators**. Every standard scenario ships with both a deterministic generator (with tunable intervention parameters) and a small packaged offline reference bank for implementation checks. See [Notation & Conventions](methodology.md#notation-conventions) for the shared mathematical symbols used across scenario cards.
+FusionBench comprises **36 standard scenarios** partitioned into **seven disjoint mechanism families**, complemented by **two configurable multiclass confusion generators**. Every standard scenario ships with both a deterministic generator (with tunable intervention parameters) and a small packaged offline reference bank for implementation checks. See [Notation & Conventions](methodology.md#notation-conventions) for the shared mathematical symbols used across scenario cards.
 
 ## Benchmark Landscape at a Glance
 
-The figure below summarises held-out Brier loss across all 34 standard scenarios for five reference baselines — **Simple average**, **Top-N (Brier)**, **Caruana (Brier)**, **Stacking LR**, and **Stacking GBDT** — alongside the exact **Bayes oracle** wherever a closed-form conditional posterior is defined.
+The figure below summarises held-out Brier loss across all 36 standard scenarios for five reference baselines — **Simple average**, **Top-N (Brier)**, **Caruana (Brier)**, **Stacking LR**, and **Stacking GBDT** — alongside the exact **Bayes oracle** wherever a closed-form conditional posterior is defined.
 
 <figure class="fb-figure" markdown="1">
-  <img src="../assets/benchmark_landscape.png" alt="FusionBench 34-scenario baseline landscape">
-  <figcaption markdown="1">Held-out Brier loss summed across classes (lower is better) across all 34 standard scenarios grouped by mechanism family (1,024 fit / 1,024 test instances, seed 1729). Wide horizontal spreads between baselines and the Bayes oracle mark scenarios with substantial fusion headroom, nonlinear structure, or deployment shift.</figcaption>
+  <img src="../assets/benchmark_landscape.png" alt="FusionBench 36-scenario baseline landscape">
+  <figcaption markdown="1">Held-out Brier loss summed across classes (lower is better) across all 36 standard scenarios grouped by mechanism family (1,024 fit / 1,024 test instances, seed 1729). Wide horizontal spreads between baselines and the Bayes oracle mark scenarios with substantial fusion headroom, nonlinear structure, overfitting, or deployment shift.</figcaption>
 </figure>
 
 ---
@@ -34,6 +34,7 @@ Tests sparsity, distractor rejection, and resistance to selection overfitting on
 | [Needle in a Haystack](scenarios/needle.md) | `needle` | 100 binary | Exact | Three informative models buried inside 97 noise distractors (`n_bad`). |
 | [Redundant Pool](scenarios/redundant_pool.md) | `redundant_pool` | 16 binary | Exact | Bayes-optimal anchor plus 15 redundant candidates, paired with a matched positive control (`positive_control`). |
 | [Stratified Pool](scenarios/stratified_pool.md) | `stratified_pool` | 8 binary | Exact | Selection overfitting despite exact stratification by class and score amplitude (`specialization`). |
+| [High Dimensional Multiclass](scenarios/high_dim_multiclass.md) | `high_dim_multiclass` | 16 × 9-class | Exact | Correlated 9-class models plus distractors triggering severe overfitting in dense multinomial stackers (`n_bad`, `corr`). |
 
 ## Error Dependence
 
@@ -85,6 +86,7 @@ Tests robustness when shortcuts reverse, replicate into fragile majorities, or v
 | [Cloned Shortcut](scenarios/cloned_shortcut.md) | `cloned_shortcut` | 8 binary | Split exact | Six cloned shortcut votes outvoting two stable models before reversing (`clone_probability`, `test_reversal_probability`). |
 | [Rare Specialist & Shortcut Shift](scenarios/rare_shortcut_noise.md) | `rare_shortcut_noise` | 4 binary | Split exact | Combined shift: rare region growth, vanishing shortcut, model noise, and label noise (`shortcut_test`, `region_test`). |
 | [Prior Shift](scenarios/prior_shift.md) | `prior_shift` | 6 binary | Split exact | Pure label shift moving prevalence from 50% to 10% while keeping class conditional likelihoods invariant (`test_prevalence`). |
+| [Noisy Fitting Labels](scenarios/noisy_fit_labels.md) | `noisy_fit_labels` | 16 binary | Split exact | Informative models plus 12 distractors under 20% fitting label corruption and clean test evaluation (`fit_label_noise`). |
 
 ## Grouped Sampling
 
@@ -100,7 +102,7 @@ Tests effective sample size, clustered residuals, and scene specialisation when 
 
 ## Additional Configurable Generators
 
-Registered in the scenario API for targeted multiclass studies (not included in the fixed 34-scenario aggregate suite):
+Registered in the scenario API for targeted multiclass studies (not included in the fixed 36-scenario aggregate suite):
 
 | Scenario | ID | Pool | Oracle | Core mechanism & primary intervention |
 | --- | --- | --- | --- | --- |

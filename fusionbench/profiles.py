@@ -164,6 +164,14 @@ _VARIANTS = {
         "independent_hard": {"hard_corr": 0.0},
         "extreme_hard_corr": {"hard_corr": 0.97},
     },
+    "high_dim_multiclass": {
+        "no_distractors": {"n_bad": 0},
+        "independent_good": {"corr": 0.0},
+    },
+    "noisy_fit_labels": {
+        "clean_fit": {"fit_label_noise": 0.0},
+        "heavy_fit_noise": {"fit_label_noise": 0.30},
+    },
 }
 
 

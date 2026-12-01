@@ -211,6 +211,8 @@ def test_similar_classes_is_a_standard_regression_case_on_both_splits():
         "prior_shift",
         "class_specialist",
         "difficulty_correlation",
+        "high_dim_multiclass",
+        "noisy_fit_labels",
     ]
     assert [s._registry_metadata["scenario_id"] for s in default_suite()] == expected
     assert [s._registry_metadata["scenario_id"] for s in _scenarios(None)] == expected
@@ -220,7 +222,8 @@ def test_similar_classes_is_a_standard_regression_case_on_both_splits():
     assert list(load_preset("standard-v4")["scenarios"]) == expected[:25]
     assert list(load_preset("standard-v5")["scenarios"]) == expected[:27]
     assert list(load_preset("standard-v6")["scenarios"]) == expected[:30]
-    assert load_preset("standard") == load_preset("standard-v7")
+    assert list(load_preset("standard-v7")["scenarios"]) == expected[:34]
+    assert load_preset("standard") == load_preset("standard-v8")
     data = get_scenario(scenario_id).build(n_per_split=1024, seed=37)
     base = get_scenario("multiclass_provider_panel").build(n_per_split=1024, seed=37)
     for split in ("fit", "test"):

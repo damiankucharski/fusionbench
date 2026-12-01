@@ -157,12 +157,12 @@ def _row(
 def run_suite(
     scenarios=None, methods=None, n_per_split: int = 50_000, seed: int = 0
 ) -> pd.DataFrame:
-    """Evaluate registered IDs or configured Scenario objects. The default covers standard-v7."""
+    """Evaluate registered IDs or configured Scenario objects. The default covers standard-v8."""
     from fusionbench.scenarios import get_scenario
-    from fusionbench.scenarios.registry import STANDARD_V7_SCENARIOS
+    from fusionbench.scenarios.registry import STANDARD_V8_SCENARIOS
 
     if scenarios is None:
-        scenarios = STANDARD_V7_SCENARIOS
+        scenarios = STANDARD_V8_SCENARIOS
     elif isinstance(scenarios, str):
         scenarios = [scenarios]
     if methods is not None and not isinstance(methods, str):

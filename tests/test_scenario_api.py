@@ -40,6 +40,7 @@ def test_public_datasets_match_historical_generator_and_oracle(scenario_id):
             "cloned_shortcut",
             "rare_shortcut_noise",
             "prior_shift",
+            "noisy_fit_labels",
         ):
             x, y, latent = historical.sample_split(rows, rng, split=split)
         else:

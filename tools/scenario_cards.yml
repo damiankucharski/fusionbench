@@ -1,4 +1,4 @@
-# Editorial and mathematical specifications for all 36 FusionBench scenarios.
+# Editorial and mathematical specifications for all 38 FusionBench scenarios.
 # Parameter defaults, model counts, and reference metadata are read live from the Python API.
 
 parameters:
@@ -90,6 +90,9 @@ parameters:
   easy_accuracy: Target individual accuracy in (0.5, 1) of each base model on independent easy instances.
   hard_accuracy: Target individual accuracy in (0.5, 1) of each base model on correlated hard instances.
   hard_corr: Equicorrelation parameter in [0, 1) governing shared Gaussian noise across all base models on hard instances.
+  noise_scale: Nonnegative standard deviation of random logits emitted by each uninformative multiclass distractor model.
+  fit_label_noise: Symmetric probability in [0, 0.5) of flipping binary labels on the fitting split.
+  test_label_noise: Symmetric probability in [0, 0.5) of flipping binary labels on the held-out test split.
 
 scenarios:
   # =========================================================================
@@ -392,6 +395,39 @@ scenarios:
       param: specialization
       values: [0.0, 0.1, 0.25, 0.5, 0.75, 1.0]
       xlabel: "Specialization weight on model 0"
+
+  high_dim_multiclass:
+    title: High Dimensional Multiclass
+    subtitle: Nine class pool pairing correlated competent models with noise distractors, where dense stacking memorises finite fitting splits.
+    challenge: >
+      Models practical medical imaging ensembles (such as 9-class MedMNIST panels) where many base models and many
+      classes create an overparameterised stacking feature space ($M \times C = 144$ inputs, giving multinomial
+      logistic regression over 1,200 free weights). On finite fitting splits of several hundred to a thousand rows,
+      dense logistic, logit, and gradient boosted stackers drive fitting Brier loss nearly to zero while degrading
+      on held-out data. Uniform averaging is dragged down by the eight noise distractors, whereas sparse selection
+      and compact channel symmetric logit rules generalise cleanly.
+    model: |
+      Draw $Y \sim \operatorname{Uniform}\{0, \dots, C-1\}$ with $C = 9$ classes and one-hot vector $\mathbf{e}_Y \in \{0, 1\}^C$. For the $n_{\text{good}} = 8$ informative models, draw shared noise $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ with equicorrelation $\rho = \text{corr} = 0.75$, form $\mathbf{z}_m = s\,\mathbf{e}_Y + \sqrt{\rho}\,\boldsymbol{\eta} + \sqrt{1-\rho}\,\boldsymbol{\varepsilon}_m$ ($s = \text{separation} = 2.6$), and emit individually calibrated probabilities $\mathbf{p}_m = \operatorname{softmax}(s\,\mathbf{z}_m)$. Each of the $n_{\text{bad}} = 8$ distractor models emits $\mathbf{p}_j = \operatorname{softmax}(\sigma_{\text{noise}}\,\mathbf{u}_j)$ with $\mathbf{u}_j \sim \mathcal{N}(\mathbf{0}, I_C)$ independent of $Y$ and $\sigma_{\text{noise}} = \text{noise\_scale} = 0.8$.
+    roles:
+      - ["`good_0` … `good_7`", "Eight individually calibrated 9-class models sharing equicorrelated logit noise ($\\rho = 0.75$)."]
+      - ["`noise_0` … `noise_7`", "Eight uninformative 9-class distractors whose 72 output coordinates inflate dense meta-learner capacity."]
+    oracle: |
+      Discard the uninformative distractors and sum the centered log probabilities $\tilde{\mathbf{z}}_m = \log \mathbf{p}_m - \frac{1}{C}\sum_{c'} \log p_{m,c'}$ of the $n_{\text{good}}$ informative models, rescaled by the equicorrelated precision factor $1 / (1 + (n_{\text{good}} - 1)\rho)$:
+
+      $$
+      q^\star_c(\mathbf{p}) \propto \exp\!\left(\frac{1}{1 + (n_{\text{good}} - 1)\rho} \sum_{m=0}^{n_{\text{good}}-1} \tilde{z}_{m, c}\right).
+      $$
+    oracle_kind: exact
+    primary_knobs: ["n_bad", "n_classes", "corr"]
+    intervention_note: >
+      Vary `n_bad` from `0` to `16` or run `sample_efficiency_sweep` over `fit_ns=(128, 256, 512, 1024)` to trace
+      how dense multinomial stackers overfit relative to sparse selection and compact channel symmetric rules.
+    try_parameters: {"n_bad": 0}
+    try_label: "No noise distractors (n_bad=0)"
+    sweep:
+      param: n_bad
+      values: [0, 4, 8, 12, 16]
+      xlabel: "Number of uninformative multiclass distractors (n_bad)"
 
   # =========================================================================
   # 3. ERROR DEPENDENCE
@@ -1215,6 +1251,39 @@ scenarios:
       param: test_prevalence
       values: [0.50, 0.30, 0.15, 0.10, 0.03]
       xlabel: "Held-out positive prevalence (test_prevalence)"
+
+  noisy_fit_labels:
+    title: Noisy Fitting Labels
+    subtitle: Four informative binary models mixed with twelve distractors under 20% fitting label corruption and clean test evaluation.
+    challenge: >
+      Isolates robustness to noisy annotations on the fitting split (such as imperfect validation masks in remote
+      sensing or medical segmentation). Four calibrated models observe the true binary label while twelve noise
+      models emit uninformative predictions; 20% of observed labels on the fitting split are flipped symmetrically
+      while test labels remain clean. High capacity combiners (such as boosted trees) push fitting Brier loss below
+      the irreducible Bayes noise floor by memorising corrupted rows through the twelve distractors, whereas
+      parsimonious selection rules stay anchored to the four informative members.
+    model: |
+      In each split, draw clean labels $Y_{\text{clean}} \sim \operatorname{Bernoulli}(0.5)$ and signal strength $s = \Phi^{-1}(\text{accuracy})$. The $n_{\text{good}} = 4$ informative models draw independent scores $t_m = (2 Y_{\text{clean}} - 1)s + \varepsilon_m$ and report $p_m(1) = \sigma(2 s t_m)$. The $n_{\text{bad}} = 12$ distractors draw independent logits $\ell_j \sim \mathcal{N}(0, 0.6^2)$ and report $p_j(1) = \sigma(\ell_j)$. Observed labels $Y$ flip $Y_{\text{clean}}$ independently with probability $\eta_{\text{split}}$ (`fit_label_noise` $= 0.20$ on fit, `test_label_noise` $= 0.0$ on test).
+    roles:
+      - ["`good_0` … `good_3`", "Four independent calibrated binary models ($80\\%$ accuracy on clean labels)."]
+      - ["`noise_0` … `noise_11`", "Twelve uninformative distractors providing spurious degrees of freedom for memorising flipped fitting labels."]
+    oracle: |
+      Let $q_{\text{clean}}(\mathbf{p}) = \sigma\!\left(\sum_{m=0}^{n_{\text{good}}-1} \operatorname{logit}(p_m(1))\right)$ denote the exact clean posterior over the four informative models. Under symmetric label flip rate $\eta_{\text{split}}$, the exact split posterior for the observed label is
+
+      $$
+      q^\star_{\text{split}}(\mathbf{p}) = (1 - \eta_{\text{split}})\, q_{\text{clean}}(\mathbf{p}) + \eta_{\text{split}}\,\bigl(1 - q_{\text{clean}}(\mathbf{p})\bigr).
+      $$
+    oracle_kind: exact
+    primary_knobs: ["fit_label_noise", "n_bad", "accuracy"]
+    intervention_note: >
+      Set `fit_label_noise=0.0` as the clean fitting control, then increase `fit_label_noise` toward `0.35` to
+      expose which meta-learners drop below the fit Bayes floor through memorisation.
+    try_parameters: {"fit_label_noise": 0.0}
+    try_label: "Clean fitting labels (fit_label_noise=0.0)"
+    sweep:
+      param: fit_label_noise
+      values: [0.0, 0.10, 0.20, 0.30, 0.35]
+      xlabel: "Symmetric label flip rate on fitting split (fit_label_noise)"
 
   # =========================================================================
   # 7. GROUPED SAMPLING

@@ -51,7 +51,7 @@ def _filters(parser):
     source = parser.add_mutually_exclusive_group()
     source.add_argument(
         "--suite",
-        choices=("standard-v7", "standard-v6", "smoke"),
+        choices=("standard-v8", "standard-v7", "standard-v6", "smoke"),
         help="select a complete versioned panel",
     )
     source.add_argument("--scenarios", nargs="*", help="registered scenario IDs")
@@ -88,6 +88,10 @@ def _weights(args, *, discovery=False):
         from fusionbench.scenarios.registry import STANDARD_V7_SCENARIOS
 
         names = list(STANDARD_V7_SCENARIOS)
+    elif args.suite == "standard-v8":
+        from fusionbench.scenarios.registry import STANDARD_V8_SCENARIOS
+
+        names = list(STANDARD_V8_SCENARIOS)
     elif discovery and args.suite is None and names is None:
         names = list(SCENARIOS)
     try:
@@ -191,13 +195,26 @@ def cmd_sweep(args):
         competence_sweep,
         optimism_sweep,
         reliability_sweep,
+        sample_efficiency_sweep,
         save_sweep,
         sweep_table,
     )
 
     methods = _methods(args.methods)
     print(f"methods: {[m.name for m in methods]}")
-    if args.kind == "reliability":
+    if args.kind == "sample_efficiency":
+        fit_ns = args.fit_ns or [64, 128, 256, 512, 2048]
+        seeds = args.seeds or [args.seed]
+        df = sample_efficiency_sweep(
+            args.scenario,
+            methods,
+            fit_ns=fit_ns,
+            test_n=args.n,
+            seeds=seeds,
+        )
+        save_sweep(df, "fit_n", args.out, title=f"{args.scenario}: sample-efficiency sweep")
+        print(sweep_table(df, "fit_n").round(4).to_string())
+    elif args.kind == "reliability":
         sc = SCENARIOS[args.scenario]()
         fit_ns = args.fit_ns or [50_000, 5_000, 1_000, 300, 100]
         noises = args.noises or [0.0]
@@ -378,13 +395,14 @@ def main(argv=None):
     s = sub.add_parser("sweep")
     s.add_argument(
         "--kind",
-        choices=["reliability", "competence", "optimism"],
+        choices=["reliability", "sample_efficiency", "competence", "optimism"],
         default="reliability",
     )
     s.add_argument("--scenario", required=True)
     s.add_argument("--out", default="results/sweep")
     s.add_argument("--n", type=int, default=50_000)
     s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--seeds", type=int, nargs="*", help="data seeds for sample_efficiency")
     s.add_argument(
         "--methods",
         nargs="*",

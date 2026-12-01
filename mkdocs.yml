@@ -85,6 +85,7 @@ nav:
           - Needle in a Haystack (needle): scenarios/needle.md
           - Redundant Pool (redundant_pool): scenarios/redundant_pool.md
           - Stratified Pool (stratified_pool): scenarios/stratified_pool.md
+          - High Dimensional Multiclass (high_dim_multiclass): scenarios/high_dim_multiclass.md
       - Error Dependence:
           - Saturated Pool (saturated): scenarios/saturated.md
           - Correlated Block (correlated): scenarios/correlated.md
@@ -112,6 +113,7 @@ nav:
           - Cloned Shortcut (cloned_shortcut): scenarios/cloned_shortcut.md
           - Rare Specialist & Shortcut Shift (rare_shortcut_noise): scenarios/rare_shortcut_noise.md
           - Prior Shift (prior_shift): scenarios/prior_shift.md
+          - Noisy Fitting Labels (noisy_fit_labels): scenarios/noisy_fit_labels.md
       - Grouped Sampling:
           - Grouped Rare Event (grouped_rare_event): scenarios/grouped_rare_event.md
           - Shared Error Bloc (shared_error_bloc): scenarios/shared_error_bloc.md

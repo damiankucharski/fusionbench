@@ -79,6 +79,6 @@ for label, ds in [("Default", default_bank), ("Continuous probabilities (votes=(
     - **Default tensor shape:** `(n_per_split, 3, 10)` · primary metric `brier`
     - **Column identifiers (`model_ids`):** `provider_0`, `provider_1`, `provider_2`
     - **Taxonomy tags:** Additional configurable generator.
-    - **Availability:** Registered generator loaded by explicit ID via `generate_dataset` (not part of the fixed 34-scenario aggregate suite).
+    - **Availability:** Registered generator loaded by explicit ID via `generate_dataset` (not part of the fixed 36-scenario aggregate suite).
     - **Implementation:** [fusionbench/scenarios/multiclass_provider_panel.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/multiclass_provider_panel.py)
 

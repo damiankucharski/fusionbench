@@ -25,6 +25,7 @@ def default_target_shift(name):
             "cloned_shortcut",
             "rare_shortcut_noise",
             "prior_shift",
+            "noisy_fit_labels",
         )
         else SHIFTS.get(name)
     )

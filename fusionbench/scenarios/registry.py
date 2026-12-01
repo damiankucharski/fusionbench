@@ -29,9 +29,11 @@ from fusionbench.scenarios.grouped_rare_event import (
     RareSceneSpecialist,
     SharedErrorBloc,
 )
+from fusionbench.scenarios.high_dim_multiclass import HighDimMulticlass
 from fusionbench.scenarios.mixture import GatedExperts
 from fusionbench.scenarios.multiclass_provider_panel import MulticlassProviderPanel
 from fusionbench.scenarios.native_switch import NativeCloseSwitch, NativeSwitch
+from fusionbench.scenarios.noisy_fit_labels import NoisyFitLabels
 from fusionbench.scenarios.polarity import PolarityFault
 from fusionbench.scenarios.prior_shift import PriorShift
 from fusionbench.scenarios.rare_shortcut_noise import RareShortcutNoise
@@ -110,7 +112,14 @@ STANDARD_V7_SCENARIOS = MappingProxyType(
         "difficulty_correlation": DifficultyCorrelation,
     }
 )
-STANDARD_SCENARIOS = STANDARD_V7_SCENARIOS
+STANDARD_V8_SCENARIOS = MappingProxyType(
+    {
+        **STANDARD_V7_SCENARIOS,
+        "high_dim_multiclass": HighDimMulticlass,
+        "noisy_fit_labels": NoisyFitLabels,
+    }
+)
+STANDARD_SCENARIOS = STANDARD_V8_SCENARIOS
 
 SCENARIOS: dict[str, type[Scenario]] = {
     **STANDARD_SCENARIOS,

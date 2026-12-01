@@ -1,6 +1,6 @@
 # Taxonomy & Scoring
 
-Aggregating 34 heterogeneous scenarios into a single unweighted average can hide sharp trade-offs — for instance, a method that gains on structured nonlinear rules while regressing on correlated linear pools or distribution shifts. FusionBench therefore organizes its 34 standard scenarios into a structured **mechanism taxonomy** and supports explicit, reproducible weighting profiles.
+Aggregating 36 heterogeneous scenarios into a single unweighted average can hide sharp trade-offs — for instance, a method that gains on structured nonlinear rules while regressing on correlated linear pools, high dimensional finite samples, or distribution shifts. FusionBench therefore organizes its 36 standard scenarios into a structured **mechanism taxonomy** and supports explicit, reproducible weighting profiles.
 
 ## Disjoint Mechanism Families and Purpose Tags
 
@@ -9,11 +9,11 @@ Every standard scenario belongs to exactly one of **seven disjoint mechanism fam
 | Mechanism family (ID) | Count | What it tests |
 | --- | ---: | --- |
 | Evidence & Calibration (`evidence_calibration`) | 4 | Log-odds aggregation, temperature recalibration, and operating point asymmetry under independent errors. |
-| Pool Selection (`pool_selection`) | 4 | Sparsity, noise rejection, and selection overfitting on finite samples. |
+| Pool Selection (`pool_selection`) | 5 | Sparsity, noise rejection, selection overfitting, and high dimensional multiclass overfitting on finite samples. |
 | Error Dependence (`error_dependence`) | 6 | Correlated error blocs, negative suppression weights, polarity faults, class confusions, and difficulty linked correlation. |
 | Structured Rules (`structured_rules`) | 9 | Nonlinear Boolean gates, DNF pathways, non-monotone XOR, and cutoff switches. |
 | Context Routing (`context_routing`) | 4 | Conditional mixture of experts gating, rare regional specialists, selective fallback, and multiclass class specialists. |
-| Transfer & Shift (`transfer_shift`) | 4 | Reversing shortcuts, cloned majorities, combined deployment shifts, and pure label prior shift. |
+| Transfer & Shift (`transfer_shift`) | 5 | Reversing shortcuts, cloned majorities, combined deployment shifts, pure label prior shift, and noisy fitting labels. |
 | Grouped Sampling (`grouped_sampling`) | 3 | Rare events grouped by scene, shared scene blocs, and scene specialists. |
 
 Purpose tags cut across families to match common scientific questions:
@@ -33,7 +33,7 @@ from fusionbench.taxonomy import (
     scenario_weights,
 )
 
-# 1. Equal weight across all 34 standard scenarios (default macro score)
+# 1. Equal weight across all 36 standard scenarios (default macro score)
 standard = scenario_weights()
 
 # 2. Restrict to a single mechanism family or purpose tag

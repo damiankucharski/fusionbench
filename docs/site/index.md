@@ -14,7 +14,7 @@ Suppose an ensemble combiner underperforms on a classification task. Was the fus
 
 FusionBench separates these failure modes by treating the collection of probability vectors predicted by the base models, $\mathbf{p}_1, \dots, \mathbf{p}_M$ (each summing to $1$ across the $C$ classes), as the controlled experimental unit:
 
-- **Isolated mechanisms** — 34 standard scenarios spanning 7 disjoint families of ensemble phenomena, plus 2 configurable multiclass confusion generators.
+- **Isolated mechanisms** — 36 standard scenarios spanning 7 disjoint families of ensemble phenomena, plus 2 configurable multiclass confusion generators.
 - **Exact Bayes references** — Closed-form conditional posteriors $q^\star(\mathbf{p}_1, \dots, \mathbf{p}_M) = \Pr(Y \mid \mathbf{p}_1, \dots, \mathbf{p}_M)$ wherever tractable, turning raw loss into measurable *excess risk*.
 - **Deterministic interventions** — Every generator exposes clean parameters (correlation, fault rate, operating point spread, rare region prevalence, prior shift, shortcut reversal, scene clustering) paired across seeds.
 - **Reproducible baselines & sparsity tracking** — Built-in evaluation against simple averaging, Top-N selection, Caruana greedy ensemble selection, logistic and logit stacking, and gradient boosted stacking on identical splits, reporting both predictive loss and inference sparsity (`n_models_used`).
@@ -58,9 +58,9 @@ print(scores[["method", "fit_brier", "test_brier"]].to_string(index=False))
 
     ---
 
-    Uninformative noise models, wide pools with few informative members (3 of 100), redundant candidates, and selection overfitting under balanced splits.
+    Uninformative noise models, wide pools with few informative members (3 of 100), redundant candidates, selection overfitting, and high dimensional multiclass overfitting.
 
-    [:octicons-arrow-right-24: Explore 4 scenarios](scenarios.md#pool-selection)
+    [:octicons-arrow-right-24: Explore 5 scenarios](scenarios.md#pool-selection)
 
 -   **Error Dependence**
 
@@ -90,9 +90,9 @@ print(scores[["method", "fit_brier", "test_brier"]].to_string(index=False))
 
     ---
 
-    Reversing environment shortcuts, cloned fragile majorities, combined deployment shifts, and pure label prevalence shift.
+    Reversing environment shortcuts, cloned fragile majorities, combined deployment shifts, pure label prevalence shift, and noisy fitting labels.
 
-    [:octicons-arrow-right-24: Explore 4 scenarios](scenarios.md#transfer-shift)
+    [:octicons-arrow-right-24: Explore 5 scenarios](scenarios.md#transfer-shift)
 
 -   **Grouped Sampling**
 
@@ -117,7 +117,7 @@ print(scores[["method", "fit_brier", "test_brier"]].to_string(index=False))
 | Goal | Guide |
 | --- | --- |
 | Understand the diagnostic framework behind FusionBench | [Diagnostic Methodology](methodology.md) |
-| Browse all 34 standard scenarios and baseline landscape | [Scenario Catalog & Landscape](scenarios.md) |
+| Browse all 36 standard scenarios and baseline landscape | [Scenario Catalog & Landscape](scenarios.md) |
 | Generate seeded splits, save banks, or wrap real base models | [Datasets & Storage](datasets.md) |
 | Run paired comparisons, intervention profiles, and transfer grids | [Evaluation Protocol](evaluation.md) |
 | Aggregate scores by mechanism family or custom priority profile | [Taxonomy & Scoring](scoring.md) |

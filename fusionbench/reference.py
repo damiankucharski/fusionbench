@@ -20,6 +20,7 @@ _MANIFEST_DIGESTS = {
     "reference-v5": "7ea9db3455cefec627a3a0117a6d532648f07b4ea074db57c7a99bc21967c12d",
     "reference-v6": "fffde9e2d6793b40b512ee9d05443730a10e869a2498f280077be6556e1ba70c",
     "reference-v7": "437cf46c4ad298a3b1714242e356bd493393caaede4ce9450cc545b906fece56",
+    "reference-v8": "6665d8c236042020b8fecd998096e6c9030d7de52ff726919936e612776e6149",
 }
 
 

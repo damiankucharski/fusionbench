@@ -2,7 +2,7 @@
 
 FusionBench is a controlled benchmark for **classification ensemble fusion**. Each dataset pairs a fitting split and a held-out test split of class probabilities predicted by multiple base models together with ground truth labels. Its deterministic generators isolate specific fusion mechanisms — such as correlated error blocs, noise suppression via negative weights, nonlinear logical gates, conditional routing, shortcut shifts, and sampling grouped by scene — allowing fusion methods to be compared on identical inputs against exact Bayes-optimal references.
 
-The standard suite contains **34 scenarios** organized into **seven disjoint mechanism families**, each accompanied by a packaged offline reference dataset for unit checks and a configurable generator for repeated evaluation across seeds.
+The standard suite contains **36 scenarios** organized into **seven disjoint mechanism families**, each accompanied by a packaged offline reference dataset for unit checks and a configurable generator for repeated evaluation across seeds.
 
 [Read the documentation and illustrated scenario cards](https://damiankucharski.github.io/fusionbench/).
 
@@ -26,7 +26,7 @@ scores = evaluate_dataset(bank, [SimpleAverage(), TopN(metric="brier"), Stacking
 print(scores[["method", "fit_brier", "test_brier"]].to_string(index=False))
 ```
 
-Run the same comparison across all 34 packaged references summarized by mechanism family:
+Run the same comparison across all 36 packaged references summarized by mechanism family:
 
 ```bash
 python examples/compare_groups.py
@@ -37,7 +37,7 @@ python examples/compare_groups.py
 | Topic | Guide |
 | --- | --- |
 | Expressivity, search, and generalisation diagnostics | [Diagnostic Methodology](docs/site/methodology.md) |
-| Browse all 34 standard scenarios and baseline landscape | [Scenario Catalog & Landscape](docs/site/scenarios.md) |
+| Browse all 36 standard scenarios and baseline landscape | [Scenario Catalog & Landscape](docs/site/scenarios.md) |
 | Generate seeded splits, save banks, or wrap real models | [Datasets & Storage](docs/site/datasets.md) |
 | Run baselines, intervention profiles, and transfer grids | [Evaluation Protocol](docs/site/evaluation.md) |
 | Weight mechanism families and application profiles | [Taxonomy & Scoring](docs/site/scoring.md) |

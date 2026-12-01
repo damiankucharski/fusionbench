@@ -65,6 +65,7 @@ SHIFT_SCENARIOS = {
     "cloned_shortcut",
     "rare_shortcut_noise",
     "prior_shift",
+    "noisy_fit_labels",
 }
 
 
@@ -790,6 +791,57 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         ax.legend(loc="upper left", fontsize=6.8)
         return "A logistic stacker fitted on balanced source data stays calibrated on fit yet overestimates positive probabilities on the rare test split, whereas the split Bayes oracle stays on the diagonal."
 
+    if scenario_id == "high_dim_multiclass":
+        fit_ns = [128, 256, 512, 1024]
+        big = generate_dataset("high_dim_multiclass", n_per_split=2048, seed=SEED)
+        from fusionbench.eval.degrade import degrade_fit
+
+        curves = {"Top-N (Brier)": [], "Stacking LR": [], "Stacking LR (fit)": [], "Stacking GBDT": [], "Bayes oracle": []}
+        for n_f in fit_ns:
+            dd = degrade_fit(big, fit_n=n_f, label_noise=0.0, seed=SEED)
+            sc_n = run_baselines(dd)
+            curves["Top-N (Brier)"].append(sc_n["Top-N (Brier)"]["test"])
+            curves["Stacking LR"].append(sc_n["Stacking LR"]["test"])
+            curves["Stacking LR (fit)"].append(sc_n["Stacking LR"]["fit"])
+            curves["Stacking GBDT"].append(sc_n["Stacking GBDT"]["test"])
+            curves["Bayes oracle"].append(sc_n["Bayes oracle"]["test"])
+        ax.plot(fit_ns, curves["Top-N (Brier)"], "^-", color=C_TOPN, linewidth=1.6, markersize=4.5, label="Top-N (test)")
+        ax.plot(fit_ns, curves["Stacking LR"], "s-", color=C_STACK, linewidth=1.6, markersize=4.5, label="Stacking LR (test)")
+        ax.plot(fit_ns, curves["Stacking GBDT"], "v-.", color=C_GBDT, linewidth=1.5, markersize=4.5, label="Stacking GBDT (test)")
+        ax.plot(fit_ns, curves["Stacking LR (fit)"], "s:", color=C_STACK, alpha=0.55, linewidth=1.2, markersize=3.5, label="Stacking LR (fit)")
+        ax.plot(fit_ns, curves["Bayes oracle"], "d:", color=C_ORACLE, linewidth=1.5, markersize=4.0, label="Bayes oracle")
+        ax.set_xscale("log", base=2)
+        ax.set_xticks(fit_ns, [str(x) for x in fit_ns])
+        ax.set(xlabel="Fitting sample size (log scale)", ylabel="Brier loss (↓ better)", title="Overfitting curve in 9-class pooling")
+        style_axes(ax)
+        ax.legend(loc="center right", fontsize=6.7)
+        return "Across realistic fitting sample sizes, dense multinomial stacking memorises the fitting split near zero while losing to sparse Top-N selection on held-out data."
+
+    if scenario_id == "noisy_fit_labels":
+        # Show fit vs test Brier across methods relative to the fit-oracle floor (memorization boundary)
+        sc_cur = run_baselines(bank)
+        fit_oracle = sc_cur["Bayes oracle"]["fit"]
+        ax.axvline(fit_oracle, ls="--", color=C_ALERT, linewidth=1.2, label=f"Fit Bayes floor ({fit_oracle:.2f})")
+        ax.axvspan(0.0, fit_oracle, color=C_ALERT, alpha=0.08, zorder=0)
+        cmap_m = {
+            "Simple average": (C_MEAN, "o"),
+            "Top-N (Brier)": (C_TOPN, "^"),
+            "Caruana": (C_CARUANA, "P"),
+            "Stacking LR": (C_STACK, "s"),
+            "Stacking GBDT": (C_GBDT, "v"),
+            "Bayes oracle": (C_ORACLE, "D"),
+        }
+        for name, (col, mk) in cmap_m.items():
+            fv, tv = sc_cur[name]["fit"], sc_cur[name]["test"]
+            ax.scatter([fv], [tv], s=55, color=col, marker=mk, zorder=5, label=name)
+        ax.text(fit_oracle * 0.48, 0.36, "Memorising\nlabel noise", fontsize=7.0, color=C_ALERT, ha="center", va="center", fontweight="bold")
+        ax.set_xlim(left=0.10)
+        ax.set_ylim(0.0, 0.44)
+        ax.set(xlabel="Noisy fit Brier loss", ylabel="Clean test Brier loss (↓ better)", title="Label noise memorisation vs. test risk")
+        style_axes(ax)
+        ax.legend(loc="lower right", fontsize=6.4, ncol=2)
+        return "Any method scoring left of the fit Bayes floor is memorising corrupted fitting labels; GBDT drops deep into the memorisation zone while sparse selection stays robust."
+
     # 6. TRANSFER & SHIFT
     if scenario_id in SHIFT_SCENARIOS:
         return _plot_slopegraph_shift(ax, bank, "Base model shift: fit vs. test Brier")
@@ -1137,6 +1189,8 @@ def render_card_markdown(
         descriptions["accuracy"] = "Controls true-class logit separation; higher values increase individual model accuracy."
     if scenario_id == "class_specialist" and "specialist_strength" in params:
         descriptions["specialist_strength"] = "Nonnegative Gaussian logit signal added by each specialist on its dedicated class when that class occurs (0.0 yields uninformative specialists)."
+    if scenario_id == "high_dim_multiclass" and "separation" in params:
+        descriptions["separation"] = "Positive Gaussian logit separation added to the true class by each correlated informative model."
 
     ordered_keys = [k for k in card.get("primary_knobs", []) if k in params] + [
         k for k in params if k not in primary and k != "name"
@@ -1159,7 +1213,7 @@ def render_card_markdown(
         )
         tax_line = f"- **Taxonomy tags:** group `{group_id}` · " + ", ".join(tags) + "."
     else:
-        ref_line = "- **Availability:** Registered generator loaded by explicit ID via `generate_dataset` (not part of the fixed 34-scenario aggregate suite)."
+        ref_line = "- **Availability:** Registered generator loaded by explicit ID via `generate_dataset` (not part of the fixed 36-scenario aggregate suite)."
         tax_line = "- **Taxonomy tags:** Additional configurable generator."
 
     col_preview = ", ".join(f"`{m}`" for m in bank.model_ids[:8])

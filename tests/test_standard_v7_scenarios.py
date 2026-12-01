@@ -31,7 +31,7 @@ def test_version_seven_appends_four_slots_and_bundles_reference_banks(scenario_i
     assert len(v6["scenarios"]) == 30
     new = {key: {"seed_slot": idx} for idx, key in enumerate(V7_NEW, start=30)}
     assert v7 == {**v6, "scenarios": {**v6["scenarios"], **new}}
-    assert load_preset("standard") == v7
+    assert load_preset("standard-v7") == v7
 
     live = generate_dataset(scenario_id, seed=1729, n_per_split=128)
     frozen = load_reference_dataset(scenario_id)
