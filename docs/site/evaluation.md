@@ -125,6 +125,48 @@ Run full benchmark suites, mechanism family slices, parameter intervention sweep
 
     The transfer grid separates fitting data, an independent validation split for selecting among fusion methods, and a perturbed deployment test split.
 
+## How a sample-efficiency curve is drawn
+
+Each point answers the same question. How well does the method predict on a fixed test
+set after seeing a given number of fit examples? For each scenario and data seed, the
+sweep generates a single parent bank. A run with 64 and 256 fit rows uses the first 64
+and the first 256 rows of **one sampled fit order**. The first 64 examples are
+identical, down to their order, and both points use exactly the same test examples.
+
+The default `sampling="source"` keeps the scenario's sampling design.
+
+| Scenario | What a fit size of 64 means |
+| --- | --- |
+| Ordinary row draws, including `prior_shift` | 64 rows drawn without replacement. Rare classes occur at their source frequency *in expectation*. A small fit sample can miss a class entirely. |
+| Scene-based datasets such as `rare_scene_specialist` | With the default scene size of eight, eight complete scenes. Scenes are shuffled as units. A size of 67 includes three rows of a ninth scene. |
+| `stratified_pool` | 16 rows from each combination of label and report amplitude. For sizes indivisible by four, the four counts differ by at most one. |
+
+For a custom evaluation, draw a parent bank once and select fit sizes from it:
+
+```python
+from fusionbench import generate_dataset
+from fusionbench.eval.sampling import sample_efficiency_bank
+
+bank = generate_dataset("rare_scene_specialist", n_per_split=2048, seed=7)
+small = sample_efficiency_bank(bank, fit_n=67, test_n=1024, seed=7)
+print(small.meta["sampling"]["fit_n_complete_scenes"])  # 8
+print(small.meta["sampling"]["fit_n_partial_scenes"])   # 1
+```
+
+The Python sweep accepts `bank_n`, also available as `--bank-n` on the CLI.
+Choose it once when comparing experiments across multiple size grids. By default
+the largest requested fit or test size sets the parent capacity. Increasing it
+regenerates both original splits. With source sampling, the rows, labels,
+oracles and evaluation-group IDs travel together whenever either split is sampled.
+
+For historical curves, use `--sampling legacy_balanced` and the original parent size
+and seed. This reproduces the old fit rows and test order. The old policy allocated
+an equal quota to each observed class at each fit size. At a requested size of 64
+with nine available classes, it could fit on 63 rows, and its fit rows across sizes
+need not be nested. Read `requested_fit_n` and `fit_n` in `sweep_raw.csv` for the
+requested and actual counts under either policy. Historical replay retains the
+original behavior of omitting the fit oracle after class-balanced selection.
+
 ## Optional OKAPI Integration
 
 To benchmark the genetic programming fusion engine **OKAPI** alongside the built-in references on identical splits, install the optional dependency group (`uv sync --group okapi`) or install OKAPI directly alongside PyTorch:

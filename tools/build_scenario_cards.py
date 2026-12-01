@@ -794,11 +794,11 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
     if scenario_id == "high_dim_multiclass":
         fit_ns = [128, 256, 512, 1024]
         big = generate_dataset("high_dim_multiclass", n_per_split=2048, seed=SEED)
-        from fusionbench.eval.degrade import degrade_fit
+        from fusionbench.eval.sampling import sample_efficiency_bank
 
         curves = {"Top-N (Brier)": [], "Stacking LR": [], "Stacking LR (fit)": [], "Stacking GBDT": [], "Bayes oracle": []}
         for n_f in fit_ns:
-            dd = degrade_fit(big, fit_n=n_f, label_noise=0.0, seed=SEED)
+            dd = sample_efficiency_bank(big, fit_n=n_f, test_n=len(big.test_y), seed=SEED)
             sc_n = run_baselines(dd)
             curves["Top-N (Brier)"].append(sc_n["Top-N (Brier)"]["test"])
             curves["Stacking LR"].append(sc_n["Stacking LR"]["test"])
@@ -815,7 +815,7 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         ax.set(xlabel="Fitting sample size (log scale)", ylabel="Brier loss (↓ better)", title="Overfitting curve in 9-class pooling")
         style_axes(ax)
         ax.legend(loc="center right", fontsize=6.7)
-        return "Across realistic fitting sample sizes, dense multinomial stacking memorises the fitting split near zero while losing to sparse Top-N selection on held-out data."
+        return "Each fit size adds examples to the previous fit sample. The solid curves show performance on the same 2,048 held-out rows. The dotted logistic stacking curve shows its fit loss."
 
     if scenario_id == "noisy_fit_labels":
         # Show fit vs test Brier across methods relative to the fit-oracle floor (memorization boundary)
@@ -1232,6 +1232,10 @@ def render_card_markdown(
         """
     )
 
+    size_caption = f"Evaluated on {EVAL_ROWS:,} fit / {EVAL_ROWS:,} test instances (seed {SEED})."
+    if scenario_id == "high_dim_multiclass":
+        size_caption = f"The middle and right panels use {EVAL_ROWS:,} rows per split. All panels use seed {SEED}."
+
     return f"""# {card["title"]}
 
 {badge_strip}
@@ -1256,7 +1260,7 @@ def render_card_markdown(
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/{scenario_id}.png" alt="{card["title"]} diagnostic figure">
-  <figcaption markdown="1">{fig_caption} Evaluated on {EVAL_ROWS:,} fit / {EVAL_ROWS:,} test instances (seed {SEED}).</figcaption>
+  <figcaption markdown="1">{fig_caption} {size_caption}</figcaption>
 </figure>
 
 {score_table}

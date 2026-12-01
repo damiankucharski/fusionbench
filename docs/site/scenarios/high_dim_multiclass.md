@@ -32,7 +32,7 @@ $$
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/high_dim_multiclass.png" alt="High Dimensional Multiclass diagnostic figure">
-  <figcaption markdown="1">**Left:** Across realistic fitting sample sizes, dense multinomial stacking memorises the fitting split near zero while losing to sparse Top-N selection on held-out data. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `n_bad` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** Each fit size adds examples to the previous fit sample. The solid curves show performance on the same 2,048 held-out rows. The dotted logistic stacking curve shows its fit loss. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `n_bad` shows how each reference baseline tracks or diverges from the Bayes oracle. The middle and right panels use 1,024 rows per split. All panels use seed 1729.</figcaption>
 </figure>
 
 | Method | Models used | Test Brier ↓ | Excess over Oracle |

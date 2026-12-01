@@ -211,6 +211,8 @@ def cmd_sweep(args):
             fit_ns=fit_ns,
             test_n=args.n,
             seeds=seeds,
+            bank_n=args.bank_n,
+            sampling=args.sampling,
         )
         save_sweep(df, "fit_n", args.out, title=f"{args.scenario}: sample-efficiency sweep")
         print(sweep_table(df, "fit_n").round(4).to_string())
@@ -410,6 +412,14 @@ def main(argv=None):
         help="fusion methods; OKAPI comparisons include the three reference methods",
     )
     s.add_argument("--fit-ns", type=int, nargs="*", dest="fit_ns")
+    s.add_argument(
+        "--bank-n", type=int,
+        help="parent rows per split for sample_efficiency (at least max(fit sizes, test size))",
+    )
+    s.add_argument(
+        "--sampling", choices=["source", "legacy_balanced"], default="source",
+        help="sample_efficiency fit design (default: source; legacy_balanced replays old curves)",
+    )
     s.add_argument("--noises", type=float, nargs="*")
     s.add_argument("--accuracies", type=float, nargs="*")
     s.add_argument("--deltas", type=float, nargs="*")
