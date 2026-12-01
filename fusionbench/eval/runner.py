@@ -7,7 +7,7 @@ import pandas as pd
 
 from fusionbench.eval.cost import Timer
 from fusionbench.eval.metrics import HIGHER_BETTER, METRIC_NAMES, score
-from fusionbench.methods.averaging import TopN
+from fusionbench.methods.averaging import CaruanaSelection, TopN
 from fusionbench.methods.registry import FACTORIES, default_methods
 from fusionbench.types import Dataset
 
@@ -39,7 +39,19 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
             else dict.fromkeys(METRIC_NAMES, np.nan)
         )
         oracle_test = o_test[primary]
-        rows.append(_row(ds, "oracle", primary, o_fit, o_test, 0.0, 0.0, oracle_test))
+        rows.append(
+            _row(
+                ds,
+                "oracle",
+                primary,
+                o_fit,
+                o_test,
+                0.0,
+                0.0,
+                oracle_test,
+                n_models_used=ds.n_models,
+            )
+        )
 
     for method in methods:
         if isinstance(method, str):
@@ -52,7 +64,9 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
         try:
             with ft.measure():
                 options = (
-                    {"primary_metric": primary} if isinstance(method, TopN) else {}
+                    {"primary_metric": primary}
+                    if isinstance(method, (TopN, CaruanaSelection))
+                    else {}
                 )
                 method.fit(
                     ds.fit_preds,
@@ -72,6 +86,8 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
                     "scenario": ds.name,
                     "method": method.name,
                     "primary_metric": primary,
+                    "n_models_used": np.nan,
+                    "n_models_total": ds.n_models,
                     "regret": np.nan,
                     "error": repr(exc),
                 }
@@ -87,9 +103,10 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
                 ft.elapsed,
                 pt.elapsed,
                 oracle_test,
+                n_models_used=method.n_models_used,
             )
         )
-        if isinstance(method, TopN):
+        if isinstance(method, (TopN, CaruanaSelection)):
             rows[-1].update(n_selected=method.n_selected_, fit_metric=method.metric_)
 
     if not rows:
@@ -102,13 +119,26 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
     return df
 
 
-def _row(ds, name, primary, fit_m, test_m, fit_t, pred_t, oracle_test):
+def _row(
+    ds,
+    name,
+    primary,
+    fit_m,
+    test_m,
+    fit_t,
+    pred_t,
+    oracle_test,
+    *,
+    n_models_used=None,
+):
     row = {
         "scenario": ds.name,
         "task": ds.task,
         "n_classes": ds.n_classes,
         "primary_metric": primary,
         "method": name,
+        "n_models_used": ds.n_models if n_models_used is None else n_models_used,
+        "n_models_total": ds.n_models,
         "fit_time_s": fit_t,
         "predict_time_s": pred_t,
         "error": "",
@@ -127,12 +157,12 @@ def _row(ds, name, primary, fit_m, test_m, fit_t, pred_t, oracle_test):
 def run_suite(
     scenarios=None, methods=None, n_per_split: int = 50_000, seed: int = 0
 ) -> pd.DataFrame:
-    """Evaluate registered IDs or configured Scenario objects. The default covers standard-v6."""
+    """Evaluate registered IDs or configured Scenario objects. The default covers standard-v7."""
     from fusionbench.scenarios import get_scenario
-    from fusionbench.scenarios.registry import STANDARD_V6_SCENARIOS
+    from fusionbench.scenarios.registry import STANDARD_V7_SCENARIOS
 
     if scenarios is None:
-        scenarios = STANDARD_V6_SCENARIOS
+        scenarios = STANDARD_V7_SCENARIOS
     elif isinstance(scenarios, str):
         scenarios = [scenarios]
     if methods is not None and not isinstance(methods, str):

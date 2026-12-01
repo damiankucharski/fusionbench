@@ -266,3 +266,24 @@ class OKAPIMethod(Method):
             return repr(self.best_tree)
         except Exception:
             return "<okapi tree>"
+
+    @property
+    def n_models_used(self) -> int | None:
+        if not hasattr(self, "best_tree"):
+            return None
+        try:
+            seen: set[str] = set()
+            stack = [self.best_tree.root]
+            while stack:
+                node = stack.pop()
+                node_id = getattr(node, "id", None)
+                if isinstance(node_id, str) and node_id.startswith("m"):
+                    seen.add(node_id)
+                children = getattr(node, "children", None)
+                if children:
+                    stack.extend(children)
+            if seen:
+                return len(seen)
+        except Exception:
+            pass
+        return getattr(self, "n_providers_", None)

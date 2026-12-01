@@ -6,7 +6,7 @@ from math import fsum
 import pytest
 
 from fusionbench import register_scenario
-from fusionbench.scenarios.registry import SCENARIOS, STANDARD_V6_SCENARIOS
+from fusionbench.scenarios.registry import SCENARIOS, STANDARD_V7_SCENARIOS
 from fusionbench.taxonomy import (
     APPLICATION_PROFILES,
     MECHANISM_GROUPS,
@@ -18,11 +18,11 @@ from fusionbench.taxonomy import (
 )
 
 
-def test_v1_partition_is_complete_and_purpose_tags_overlap():
+def test_v2_partition_is_complete_and_purpose_tags_overlap():
     flat = [s for members in MECHANISM_GROUPS.values() for s in members]
-    assert Counter(flat) == Counter(STANDARD_V6_SCENARIOS.keys())
-    assert len(flat) == 30 and len(MECHANISM_GROUPS) == 7
-    assert (TAXONOMY_VERSION, TAXONOMY_PRESET) == ("mechanisms-v1", "standard-v6")
+    assert Counter(flat) == Counter(STANDARD_V7_SCENARIOS.keys())
+    assert len(flat) == 34 and len(MECHANISM_GROUPS) == 7
+    assert (TAXONOMY_VERSION, TAXONOMY_PRESET) == ("mechanisms-v2", "standard-v7")
     all_tags = [s for members in PURPOSE_TAGS.values() for s in members]
     assert set(all_tags) == set(flat) and len(all_tags) > len(flat)
     assert all(len(set(members)) == len(members) for members in PURPOSE_TAGS.values())
@@ -35,14 +35,14 @@ def test_v1_partition_is_complete_and_purpose_tags_overlap():
 def test_scenario_and_group_macro_have_different_declared_totals():
     scenario = scenario_weights()
     group = scenario_weights(group_weights=dict.fromkeys(MECHANISM_GROUPS, 1))
-    assert list(scenario) == list(STANDARD_V6_SCENARIOS)
-    assert set(scenario.values()) == {1 / 30}
+    assert list(scenario) == list(STANDARD_V7_SCENARIOS)
+    assert set(scenario.values()) == {1 / 34}
     assert all(
         fsum(group[s] for s in members) == pytest.approx(1 / 7)
         for members in MECHANISM_GROUPS.values()
     )
     scores = {s: int(s in MECHANISM_GROUPS["structured_rules"]) for s in scenario}
-    assert weighted_score(scores, scenario) == pytest.approx(9 / 30)
+    assert weighted_score(scores, scenario) == pytest.approx(9 / 34)
     assert weighted_score(scores, group) == pytest.approx(1 / 7)
 
 

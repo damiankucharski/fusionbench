@@ -1,4 +1,4 @@
-"""Score three reference methods on the 30 bundled standard-v6 banks."""
+"""Score three reference methods on the 34 bundled standard-v7 banks."""
 
 from fusionbench import evaluate_dataset, load_reference_dataset
 from fusionbench.methods.averaging import SimpleAverage, TopN
@@ -22,7 +22,7 @@ def compare():
             results.setdefault(row.method, {})[scenario] = row.test_brier
 
     profiles = {
-        "standard-v6": standard,
+        "standard-v7": standard,
         "context routing": scenario_weights(groups="context_routing"),
         "operational stress": scenario_weights(purposes="operational_stress"),
         "multi-site": scenario_weights(

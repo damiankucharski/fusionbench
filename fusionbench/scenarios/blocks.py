@@ -19,7 +19,13 @@ def default_target_shift(name):
     """Return overrides for the canonical endpoint; a split-aware law can use its own test settings."""
     return (
         {}
-        if name in ("environment_shortcut", "cloned_shortcut", "rare_shortcut_noise")
+        if name
+        in (
+            "environment_shortcut",
+            "cloned_shortcut",
+            "rare_shortcut_noise",
+            "prior_shift",
+        )
         else SHIFTS.get(name)
     )
 

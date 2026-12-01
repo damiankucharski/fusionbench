@@ -13,7 +13,7 @@ from scipy.stats import t
 
 from fusionbench import __version__, get_scenario
 from fusionbench.eval.transfer_grid import brier
-from fusionbench.methods.averaging import TopN
+from fusionbench.methods.averaging import CaruanaSelection, TopN
 from fusionbench.methods.registry import DEFAULT_METHODS, FACTORIES, comparison_names
 from fusionbench.scenarios.registry import STANDARD_SCENARIOS
 
@@ -148,6 +148,22 @@ _VARIANTS = {
         "random_missingness": {"mechanism": "random"},
         "always_available": {"fallback_rate": 0},
     },
+    "threshold_asymmetry": {
+        "zero_bias": {"bias_spread": 0.0, "bias_shift": 0.0},
+        "extreme_spread": {"bias_spread": 3.0, "bias_shift": 1.25},
+    },
+    "prior_shift": {
+        "stationary_prior": {"test_prevalence": 0.50},
+        "severe_rare_test": {"test_prevalence": 0.03},
+    },
+    "class_specialist": {
+        "noise_specialists": {"specialist_strength": 0.0},
+        "strong_specialists": {"specialist_strength": 4.2},
+    },
+    "difficulty_correlation": {
+        "independent_hard": {"hard_corr": 0.0},
+        "extreme_hard_corr": {"hard_corr": 0.97},
+    },
 }
 
 
@@ -225,7 +241,11 @@ def _one_bank(name, profile, settings, seed, search_seed, fit_rows, test_rows, m
             )
         if name_method in {"okapi", "nsga3", "tpot"}:
             model.seed = search_seed
-        options = {"primary_metric": "brier"} if isinstance(model, TopN) else {}
+        options = (
+            {"primary_metric": "brier"}
+            if isinstance(model, (TopN, CaruanaSelection))
+            else {}
+        )
         model.fit(x, y, task=scenario.task, n_classes=scenario.n_classes, **options)
         p = model.predict(test)
         key = {

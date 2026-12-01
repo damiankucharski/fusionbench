@@ -11,6 +11,7 @@ from collections.abc import Callable, Sequence
 
 from fusionbench.methods.averaging import (
     BestSingle,
+    CaruanaSelection,
     SimpleAverage,
     TopK,
     TopN,
@@ -20,7 +21,7 @@ from fusionbench.methods.base import Method
 from fusionbench.methods.nsga3 import NSGA3
 from fusionbench.methods.okapi import OKAPIMethod
 from fusionbench.methods.operators import OpClose, OpFar, OpMax, OpMin
-from fusionbench.methods.stacking import StackingLogit, StackingLR
+from fusionbench.methods.stacking import StackingGBDT, StackingLogit, StackingLR
 from fusionbench.methods.tpot import TPOTMethod
 
 FACTORIES: dict[str, Callable[[], Method]] = {
@@ -28,6 +29,7 @@ FACTORIES: dict[str, Callable[[], Method]] = {
     "simple_average": SimpleAverage,
     "top_n": TopN,
     "top_5": lambda: TopK(5),
+    "caruana": CaruanaSelection,
     "val_weighted": ValWeighted,
     "op_min": OpMin,
     "op_max": OpMax,
@@ -35,6 +37,7 @@ FACTORIES: dict[str, Callable[[], Method]] = {
     "op_close": OpClose,
     "stacking_lr": StackingLR,
     "stacking_logit": StackingLogit,
+    "stacking_gbdt": StackingGBDT,
     "nsga3": NSGA3,
     "tpot": TPOTMethod,
     "okapi": OKAPIMethod,
@@ -48,6 +51,7 @@ CORE = [
     "simple_average",
     "top_5",
     "top_n",
+    "caruana",
     "val_weighted",
     "op_min",
     "op_max",
@@ -55,6 +59,7 @@ CORE = [
     "op_close",
     "stacking_lr",
     "stacking_logit",
+    "stacking_gbdt",
 ]
 
 

@@ -70,3 +70,7 @@ class NSGA3(Method):
 
     def predict(self, preds):
         return normalize_proba(np.tensordot(self.w, preds, axes=(0, 1)))
+
+    @property
+    def n_models_used(self) -> int | None:
+        return int(np.sum(self.w > 1e-12)) if hasattr(self, "w") else None

@@ -24,7 +24,13 @@ class Method(ABC):
         """Fit/select on ``fit_preds`` ``[N, K, C]``. Returns self."""
         self.task = task
         self.n_classes = n_classes
+        self.n_models_total_ = int(np.asarray(fit_preds).shape[1])
         return self
+
+    @property
+    def n_models_used(self) -> int | None:
+        """Number of base models queried at inference time, or None before fitting."""
+        return getattr(self, "n_models_total_", None)
 
     @abstractmethod
     def predict(self, preds: np.ndarray) -> np.ndarray:

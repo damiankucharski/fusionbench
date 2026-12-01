@@ -1,18 +1,23 @@
-"""Mechanism and evaluation-purpose assignments for the fixed standard-v6 panel."""
+"""Mechanism and evaluation-purpose assignments for the fixed standard-v7 panel."""
 
 from collections.abc import Mapping
 from math import fsum, isfinite
 from numbers import Real
 from types import MappingProxyType
 
-from fusionbench.scenarios.registry import SCENARIOS, STANDARD_V6_SCENARIOS
+from fusionbench.scenarios.registry import SCENARIOS, STANDARD_V7_SCENARIOS
 
-TAXONOMY_VERSION = "mechanisms-v1"
-TAXONOMY_PRESET = "standard-v6"
+TAXONOMY_VERSION = "mechanisms-v2"
+TAXONOMY_PRESET = "standard-v7"
 
 MECHANISM_GROUPS = MappingProxyType(
     {
-        "evidence_calibration": ("committee", "miscalibration", "multiclass_committee"),
+        "evidence_calibration": (
+            "committee",
+            "miscalibration",
+            "multiclass_committee",
+            "threshold_asymmetry",
+        ),
         "pool_selection": ("deadweight", "needle", "redundant_pool", "stratified_pool"),
         "error_dependence": (
             "saturated",
@@ -20,6 +25,7 @@ MECHANISM_GROUPS = MappingProxyType(
             "calibrated_suppressor",
             "polarity_fault",
             "similar_classes_38",
+            "difficulty_correlation",
         ),
         "structured_rules": (
             "hardveto",
@@ -32,11 +38,17 @@ MECHANISM_GROUPS = MappingProxyType(
             "native_close_switch",
             "compositional_switch",
         ),
-        "context_routing": ("gated_experts", "rare_specialist", "selective_fallback"),
+        "context_routing": (
+            "gated_experts",
+            "rare_specialist",
+            "selective_fallback",
+            "class_specialist",
+        ),
         "transfer_shift": (
             "environment_shortcut",
             "cloned_shortcut",
             "rare_shortcut_noise",
+            "prior_shift",
         ),
         "grouped_sampling": (
             "grouped_rare_event",
@@ -64,6 +76,8 @@ PURPOSE_TAGS = MappingProxyType(
             "native_close_switch",
             "compositional_switch",
             "rare_specialist",
+            "class_specialist",
+            "difficulty_correlation",
         ),
         "operational_stress": (
             "deadweight",
@@ -84,6 +98,10 @@ PURPOSE_TAGS = MappingProxyType(
             "grouped_rare_event",
             "shared_error_bloc",
             "rare_scene_specialist",
+            "threshold_asymmetry",
+            "prior_shift",
+            "class_specialist",
+            "difficulty_correlation",
         ),
         "reference": (
             "committee",
@@ -147,7 +165,7 @@ def _normalized(positive):
 def scenario_weights(*, groups=None, purposes=None, scenarios=None, group_weights=None):
     """Return normalized scenario weights. Keys can also select scenarios for a benchmark.
 
-    The default gives each standard-v6 scenario equal mass. An explicit scenario list or
+    The default gives each standard-v7 scenario equal mass. An explicit scenario list or
     mapping may include local registered generators. Each filter is a union of names; filters
     intersect. A scenario mapping supplies relative scenario weights. A group-weight mapping
     limits eligibility to its positive groups and sets their relative total masses. Within
@@ -158,7 +176,7 @@ def scenario_weights(*, groups=None, purposes=None, scenarios=None, group_weight
         weights = _relative(scenarios, SCENARIOS, "scenarios")
     else:
         names = (
-            STANDARD_V6_SCENARIOS
+            STANDARD_V7_SCENARIOS
             if scenarios is None
             else _names(scenarios, SCENARIOS, "scenarios")
         )

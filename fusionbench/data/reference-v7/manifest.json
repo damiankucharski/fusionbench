@@ -1,0 +1,11 @@
+{
+  "bank_version": "reference-v7",
+  "banks": {
+    "class_specialist": "40dfcd55a1f9328219272bf68e41a7611983fdfb835620fb4463bdeb979a7220",
+    "difficulty_correlation": "fa81d52d1de31d0001686dfef6bbbf53399dab0d4c0bfa54648e98c75aa9a193",
+    "prior_shift": "de163e810adc05b3c057cc5eb2937092f24270189681975b709721f7339a25e7",
+    "threshold_asymmetry": "76d81e573cf3764ee621dfdeb5732b268e48a9cd41c644942ed83ac358c1d66f"
+  },
+  "n_per_split": 128,
+  "seed": 1729
+}

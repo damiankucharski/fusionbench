@@ -24,7 +24,7 @@ from fusionbench.eval.transfer_grid import (
     iter_test_conditions,
     noisy_labels,
 )
-from fusionbench.methods.averaging import TopN
+from fusionbench.methods.averaging import CaruanaSelection, TopN
 from fusionbench.methods.registry import FACTORIES, comparison_names
 from fusionbench.scenarios.blocks import SHIFTS, default_target_shift, draw_block  # noqa: F401 (public historical shift catalog)
 from fusionbench.scenarios.registry import SCENARIOS, _validated_defaults
@@ -39,6 +39,7 @@ PRESETS = (
     "standard-v4",
     "standard-v5",
     "standard-v6",
+    "standard-v7",
 )
 CONFIG_KEYS = {
     "schema_version",
@@ -59,7 +60,7 @@ def load_preset(name="smoke"):
     """Read a version-1 configuration shipped inside the installed package."""
     if name not in PRESETS:
         raise ValueError(f"Unknown preset {name!r}; choose from {', '.join(PRESETS)}")
-    version = {"smoke": "smoke-v1", "standard": "standard-v6"}.get(name, name)
+    version = {"smoke": "smoke-v1", "standard": "standard-v7"}.get(name, name)
     path = resources.files("fusionbench").joinpath("presets", f"{version}.yaml")
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
@@ -235,7 +236,11 @@ def _bank(name, spec, seed, repeat, config):
             method_seed = None
             if hasattr(model, "seed"):
                 model.seed = method_seed = seed
-            extra = {"primary_metric": "brier"} if isinstance(model, TopN) else {}
+            extra = (
+                {"primary_metric": "brier"}
+                if isinstance(model, (TopN, CaruanaSelection))
+                else {}
+            )
             start = perf_counter()
             try:
                 model.fit(

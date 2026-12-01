@@ -51,7 +51,7 @@ def _filters(parser):
     source = parser.add_mutually_exclusive_group()
     source.add_argument(
         "--suite",
-        choices=("standard-v6", "smoke"),
+        choices=("standard-v7", "standard-v6", "smoke"),
         help="select a complete versioned panel",
     )
     source.add_argument("--scenarios", nargs="*", help="registered scenario IDs")
@@ -80,6 +80,14 @@ def _weights(args, *, discovery=False):
         from fusionbench.transfer import load_preset
 
         names = list(load_preset("smoke")["scenarios"])
+    elif args.suite == "standard-v6":
+        from fusionbench.scenarios.registry import STANDARD_V6_SCENARIOS
+
+        names = list(STANDARD_V6_SCENARIOS)
+    elif args.suite == "standard-v7":
+        from fusionbench.scenarios.registry import STANDARD_V7_SCENARIOS
+
+        names = list(STANDARD_V7_SCENARIOS)
     elif discovery and args.suite is None and names is None:
         names = list(SCENARIOS)
     try:

@@ -9,10 +9,12 @@ from types import MappingProxyType
 
 from fusionbench.scenarios.base import Scenario
 from fusionbench.scenarios.calibration import Miscalibration, MulticlassCommittee
+from fusionbench.scenarios.class_specialist import ClassSpecialist
 from fusionbench.scenarios.cloned_shortcut import ClonedShortcut
 from fusionbench.scenarios.committee import Committee, DeadWeight, Needle, Saturated
 from fusionbench.scenarios.compositional_switch import CompositionalSwitch
 from fusionbench.scenarios.correlated import CalibratedSuppressor, CorrelatedRedundancy
+from fusionbench.scenarios.difficulty_correlation import DifficultyCorrelation
 from fusionbench.scenarios.environment_shortcut import EnvironmentShortcut
 from fusionbench.scenarios.gates import (
     Compound,
@@ -31,6 +33,7 @@ from fusionbench.scenarios.mixture import GatedExperts
 from fusionbench.scenarios.multiclass_provider_panel import MulticlassProviderPanel
 from fusionbench.scenarios.native_switch import NativeCloseSwitch, NativeSwitch
 from fusionbench.scenarios.polarity import PolarityFault
+from fusionbench.scenarios.prior_shift import PriorShift
 from fusionbench.scenarios.rare_shortcut_noise import RareShortcutNoise
 from fusionbench.scenarios.rare_specialist import RareSpecialist
 from fusionbench.scenarios.redundant_pool import RedundantPool
@@ -40,6 +43,7 @@ from fusionbench.scenarios.shared_confusion_panel import (
     SimilarClasses38,
 )
 from fusionbench.scenarios.stratified_pool import StratifiedPool
+from fusionbench.scenarios.threshold_asymmetry import ThresholdAsymmetry
 from fusionbench.types import Dataset, _numpy_json
 
 STANDARD_V1_SCENARIOS = MappingProxyType(
@@ -97,7 +101,16 @@ STANDARD_V6_SCENARIOS = MappingProxyType(
         "rare_scene_specialist": RareSceneSpecialist,
     }
 )
-STANDARD_SCENARIOS = STANDARD_V6_SCENARIOS
+STANDARD_V7_SCENARIOS = MappingProxyType(
+    {
+        **STANDARD_V6_SCENARIOS,
+        "threshold_asymmetry": ThresholdAsymmetry,
+        "prior_shift": PriorShift,
+        "class_specialist": ClassSpecialist,
+        "difficulty_correlation": DifficultyCorrelation,
+    }
+)
+STANDARD_SCENARIOS = STANDARD_V7_SCENARIOS
 
 SCENARIOS: dict[str, type[Scenario]] = {
     **STANDARD_SCENARIOS,

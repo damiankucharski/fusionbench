@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -70,3 +71,54 @@ class StackingLR(_Stacker):
 class StackingLogit(_Stacker):
     name = "stacking_logit"
     use_logit = True
+
+
+class StackingGBDT(Method):
+    """Nonlinear gradient-boosted tree meta-learner over flattened probabilities."""
+
+    name = "stacking_gbdt"
+
+    def __init__(
+        self,
+        max_iter: int = 100,
+        max_depth: int = 3,
+        learning_rate: float = 0.05,
+        l2_regularization: float = 1.0,
+        seed: int = 0,
+    ):
+        self.max_iter = max_iter
+        self.max_depth = max_depth
+        self.learning_rate = learning_rate
+        self.l2_regularization = l2_regularization
+        self.seed = seed
+
+    def fit(self, fit_preds, fit_y, *, task, n_classes):
+        super().fit(fit_preds, fit_y, task=task, n_classes=n_classes)
+        labels = np.asarray(fit_y).ravel()
+        self.provider_shape_ = fit_preds.shape[1:]
+        features = flatten(np.asarray(fit_preds, dtype=float))
+        if len(np.unique(labels)) == 1:
+            self.model = DummyClassifier(strategy="prior")
+        else:
+            min_leaf = min(20, max(1, len(labels) // 4))
+            self.model = HistGradientBoostingClassifier(
+                max_iter=self.max_iter,
+                max_depth=self.max_depth,
+                learning_rate=self.learning_rate,
+                l2_regularization=self.l2_regularization,
+                min_samples_leaf=min_leaf,
+                early_stopping=False,
+                random_state=self.seed,
+            )
+        self.model.fit(features, labels)
+        self.classes_ = self.model.classes_
+        return self
+
+    def predict(self, preds):
+        if preds.shape[1:] != self.provider_shape_:
+            raise ValueError("Prediction provider and class axes must match fitting")
+        proba = self.model.predict_proba(flatten(np.asarray(preds, dtype=float)))
+        out = np.zeros((proba.shape[0], self.n_classes), dtype=float)
+        for j, cls in enumerate(self.classes_):
+            out[:, int(cls)] = proba[:, j]
+        return normalize_proba(out)

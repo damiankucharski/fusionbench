@@ -36,7 +36,7 @@ def test_version_six_appends_three_slots_and_bundles_their_banks(scenario_id):
         )
     }
     assert v6 == {**v5, "scenarios": {**v5["scenarios"], **new}}
-    assert load_preset("standard") == v6
+    assert load_preset("standard-v6") == v6
     live = generate_dataset(scenario_id, seed=1729, n_per_split=128)
     frozen = load_reference_dataset(scenario_id)
     assert frozen.meta["reference_bank"] == "reference-v6"
