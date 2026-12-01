@@ -9,7 +9,7 @@
 
 <p class="fb-lead" markdown="1">Conditionally independent calibrated classifiers where summing log-odds outperforms averaging probabilities.</p>
 
-Serves as the clean stationary baseline of the benchmark. Every base model is marginally calibrated and observes conditionally independent Gaussian evidence about a balanced binary label. Although simple probability averaging matches the Bayes decision boundary in accuracy, it systematically underestimates joint certainty when models agree, losing proper scoring performance (Brier and log-loss) relative to aggregating log-odds.
+Serves as the clean stationary baseline of the benchmark. Every base model is marginally calibrated and observes conditionally independent Gaussian evidence about a balanced binary label. Although simple probability averaging matches the Bayes decision boundary in the two-model balanced case ($K = 2$) and often achieves similar accuracy for larger committees, it does not in general share the Bayes decision boundary for $K \ge 3$ and systematically underestimates joint certainty when models agree, losing proper scoring performance (Brier and log-loss) relative to aggregating log-odds.
 
 ## Generative Model & Bayes Oracle
 
