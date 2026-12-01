@@ -1,58 +1,78 @@
-# Six votes can come from one shortcut
+# Cloned Shortcut
 
-Two models provide stable evidence. Six others follow a shortcut. On a cloned row all six shortcut models repeat one vote, and at deployment their votes can reverse together.
+<div class="fb-meta-strip">
+  <span class="fb-badge fb-badge--id">cloned_shortcut</span>
+  <span class="fb-badge">Transfer & Shift</span>
+  <span class="fb-badge">8 base models · Binary (2 classes)</span>
+  <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
+</div>
 
-At the default settings a six-to-two majority can reflect a single shared observation. A method that trusts the majority during fitting is especially exposed when the shortcut changes direction.
+<p class="fb-lead" markdown="1">Six cloned shortcut models forming a fragile majority against two independent stable models.</p>
 
-## Try it
+Couples amplification by majority voting with shortcut reversal on the test split. Six shortcut models copy a single underlying vote (`clone_probability=1.0`), creating an illusory 6-to-2 consensus during fitting that reverses together on test instances (`test_reversal_probability=1.0`). Even simple averaging is overwhelmed by the six cloned votes, while learned combiners fitted on the training split invert even more severely.
 
-Vary cloning and test reversal independently. Turning off reversal tests the effect of repeated evidence even when the shortcut keeps its direction.
+## Generative Model & Bayes Oracle
+
+Draw $Y \sim \operatorname{Bernoulli}(0.5)$, two independent stable votes (`stable_accuracy` $= 0.75$), and six shortcut votes (`shortcut_accuracy` $= 0.80$). With probability `clone_probability`, all six shortcut models copy the first shortcut vote; on test instances, with probability `test_reversal_probability`, all six shortcut votes flip sign simultaneously.
+
+| Model columns | Role in the ensemble pool |
+| --- | --- |
+| `stable_0`, `stable_1` | Two independent base models invariant to shift ($75\%$ accuracy). |
+| `shortcut_0` … `shortcut_5` | Six shortcut models sharing one cloned vote that reverses on the test split. |
+
+**Bayes-optimal fusion rule**
+
+Integrates over the latent cloning event and reversal rate of each split given the observed counts of
+positive stable and shortcut votes. As in `environment_shortcut`, the test oracle knows the target reversal
+law, whereas an invariant combiner must rely on the two stable models.
+
+## Diagnostic Profile
+
+<figure class="fb-figure" markdown="1">
+  <img src="../figures/cloned_shortcut.png" alt="Cloned Shortcut diagnostic figure">
+  <figcaption markdown="1">**Left:** Slopegraph of individual Brier loss from fit to test exposes which base models invert under deployment shift. **Middle:** Hollow circles show fit Brier and filled circles show test Brier for each baseline and the split Bayes oracle, exposing reversal between training and test. **Right:** Sweeping `test_reversal_probability` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+</figure>
+
+| Method | Models used | Fit Brier ↓ | Test Brier ↓ | Shift Δ (Test − Fit) |
+| --- | ---: | ---: | ---: | ---: |
+| Best single (shortcut_0) | `1 / 8` | `0.3062` | `1.0784` | `+0.7723` |
+| Simple average | `8 / 8` | `0.2780` | `0.8274` | `+0.5494` |
+| Top-N (Brier) | `8 / 8` | `0.2780` | `0.8274` | `+0.5494` |
+| Caruana (Brier) | `3 / 8` | `0.2714` | `0.6656` | `+0.3942` |
+| Stacking LR | `8 / 8` | `0.1900` | `0.6769` | `+0.4869` |
+| Stacking GBDT | `8 / 8` | `0.1898` | `0.6756` | `+0.4858` |
+| Bayes oracle | `8 / 8` | `0.1923` | `0.1983` | `+0.0060` |
+
+## Controlled Interventions
+
+Factorially cross `clone_probability` (0 vs. 1) with `test_reversal_probability` (0 vs. 1) to separate the cost of counting cloned votes from the cost of polarity reversal at deployment.
 
 ```python
-from fusionbench import generate_dataset
+from fusionbench import evaluate_dataset, generate_dataset
+from fusionbench.methods.averaging import SimpleAverage, TopN
+from fusionbench.methods.stacking import StackingLR
 
-bank = generate_dataset("cloned_shortcut", n_per_split=4_096, seed=1729)
-variant = generate_dataset("cloned_shortcut", n_per_split=4_096, seed=1729, test_reversal_probability=0.0)
+baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
 
-# First case in the modified dataset. Rows are models and columns are classes.
-print(variant.test_preds[0].round(2))
-print("Observed class:", variant.test_y[0])
+default_bank = generate_dataset("cloned_shortcut", n_per_split=1_024, seed=1729)
+variant_bank = generate_dataset("cloned_shortcut", n_per_split=1_024, seed=1729, test_reversal_probability=0.0)
+
+for label, ds in [("Default", default_bank), ("No reversal on test (test_reversal_probability=0.0)", variant_bank)]:
+    res = evaluate_dataset(ds, baselines)
+    print(f"=== {label} ===")
+    print(res[["method", "fit_brier", "test_brier"]].to_string(index=False))
 ```
 
-## What happens on a sample of 4,096 cases?
+| Parameter | Default | Role | Effect |
+| --- | --- | --- | --- |
+| `test_reversal_probability` | `1.0` | **Primary** | Probability in [0, 1] that the shortcut flips polarity on a test instance. |
+| `clone_probability` | `1.0` | **Primary** | Probability in [0, 1] that all six shortcut models copy a single shared shortcut vote on a given instance. |
 
-![Six votes can come from one shortcut. Provider scores and the scenario diagnostic.](figures/cloned_shortcut.png)
+??? note "API reference & reproducibility details"
+    - **Scenario ID:** `cloned_shortcut`
+    - **Default tensor shape:** `(n_per_split, 8, 2)` · primary metric `brier`
+    - **Column identifiers (`model_ids`):** `stable_0`, `stable_1`, `shortcut_0`, `shortcut_1`, `shortcut_2`, `shortcut_3`, `shortcut_4`, `shortcut_5`
+    - **Taxonomy tags:** group `transfer_shift` · Operational stress.
+    - **Packaged offline reference:** `load_reference_dataset("cloned_shortcut")` (128 fit / 128 test rows, seed `1729`, archive `reference-v4` — see [Reference Provenance](../reference-provenance.md)).
+    - **Implementation:** [fusionbench/scenarios/cloned_shortcut.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/cloned_shortcut.py)
 
-On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
-
-On the right, find the average model prediction on the horizontal axis. The vertical axis gives the positive probability from the known generation rule (the oracle). Above the diagonal, the average was too low. Darker cells contain more test cases.
-
-The sample uses the default settings and seed 1729.
-
-## How the generator works
-
-Two stable reports compete with six shortcut reports that can share a common vote. At test time the common shortcut can reverse.
-
-Use split-specific likelihoods for the stable and joint shortcut votes. Treat repeated votes as dependent observations.
-
-The generator records this reference probability for every class and example in `fit_oracle` and `test_oracle`. Use it to evaluate your fusion rule after fitting.
-
-## Generator parameters
-
-Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and `seed` controls default to 50,000 rows per split and seed 0. `null` means `None` in Python.
-
-| Parameter | Default | Effect |
-| --- | --- | --- |
-| `name` | `null` | Optional name for this dataset. |
-| `clone_probability` | `1.0` | Probability in [0, 1] that a shortcut provider reports the common shortcut vote. |
-| `test_reversal_probability` | `1.0` | Probability in [0, 1] of reversing the common shortcut at test time. |
-
-## Dataset reference
-
-Scenario ID: `cloned_shortcut`. The default configuration has 8 models and 2 classes. The benchmark reports `brier` as its primary metric. The provider columns are `stable_0`, `stable_1`, `shortcut_0`, `shortcut_1`, `shortcut_2`, `shortcut_3`, `shortcut_4`, `shortcut_5`.
-
-Standard panel `standard-v6` · group `transfer_shift` · `operational_stress`.
-
-Load the fixed `reference-v4` bank offline with `load_reference_dataset("cloned_shortcut")`. It contains 128 fit and 128 test rows from seed 1729. See [reference provenance](../reference-provenance.md) for checksums and replay details.
-
-[Generator source](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/cloned_shortcut.py) · [Scenario catalog](../scenarios.md)

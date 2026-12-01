@@ -1,59 +1,85 @@
-# Choose the score nearer a cutoff
+# Close-to-Cutoff Switch
 
-Two of six scores matter. The generator picks the relevant score nearer a cutoff of about 0.422 and uses it as the chance of a positive label.
+<div class="fb-meta-strip">
+  <span class="fb-badge fb-badge--id">native_close_switch</span>
+  <span class="fb-badge">Structured Rules</span>
+  <span class="fb-badge">6 base models · Binary (2 classes)</span>
+  <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
+</div>
 
-For scores of 0.10 and 0.60, the closer one is **0.60**. Change 0.60 to 0.90 and the closer one becomes **0.10**. The companion scenario native_switch makes the opposite choice on the same pair.
+<p class="fb-lead" markdown="1">Reversed confidence switch selecting whichever of two anonymous models lies closer to $37/64$.</p>
 
-## Try it
+Paired companion to `native_switch` on the exact same anonymous six-column score space, reversing the switching direction and shifting the cutoff to $37/64 \approx 0.5781$. Instead of trusting the more extreme opinion, the label follows the more conservative score closer to the cutoff, testing whether a method can learn *both* switching polarities rather than relying on an extreme confidence heuristic.
 
-Compare the two scenarios with the same seed and role settings. This tests whether a method can learn both directions of switching.
+## Generative Model & Bayes Oracle
+
+Identical grid of six columns and `role_seed` assignment to `native_switch`, with cutoff threshold $\tau = 37/64 \approx 0.5781$, interpolation weight $\lambda = \text{mixing}$, and reversed selection rule:
+
+$$
+f_{\text{close}}(a, b) = \begin{cases}
+  a & \text{if } |a - \tau| \le |b - \tau|, \\
+  b & \text{otherwise,}
+\end{cases}
+\qquad
+q^\star(\mathbf{p}) = (1 - \lambda)\, f_{\text{close}}(p_A, p_B) + \lambda\, \sigma\!\bigl(0.2 + 0.7\operatorname{logit}(p_A) + 0.7\operatorname{logit}(p_B)\bigr).
+$$
+
+| Model columns | Role in the ensemble pool |
+| --- | --- |
+| `p0` … `p5` | Six anonymous score columns: two hidden switch operands $(A, B)$ plus four pure distractors. |
+
+**Bayes-optimal fusion rule**
+
+Exact conditional probability $q^\star(\mathbf{p})$ above, equalling $f_{\text{close}}(p_A, p_B)$ at `mixing=0.0`.
+
+## Diagnostic Profile
+
+<figure class="fb-figure" markdown="1">
+  <img src="../figures/native_close_switch.png" alt="Close-to-Cutoff Switch diagnostic figure">
+  <figcaption markdown="1">**Left:** Exact conditional surface with cutoff τ = 37/64 and switching boundaries |A − τ| = |B − τ| (white dashed). **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `mixing` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+</figure>
+
+| Method | Models used | Test Brier ↓ | Excess over Oracle |
+| --- | ---: | ---: | ---: |
+| Best single (p0) | `1 / 6` | `0.5719` | `+0.1687` |
+| Simple average | `6 / 6` | `0.4945` | `+0.0913` |
+| Top-N (Brier) | `2 / 6` | `0.5001` | `+0.0969` |
+| Caruana (Brier) | `6 / 6` | `0.4878` | `+0.0846` |
+| Stacking LR | `6 / 6` | `0.4719` | `+0.0687` |
+| Stacking GBDT | `6 / 6` | `0.4389` | `+0.0356` |
+| Bayes oracle | `6 / 6` | `0.4032` | — |
+
+## Controlled Interventions
+
+Evaluate alongside `native_switch` at the same `seed` and `role_seed`: both tasks share identical base inputs, cleanly separating operator direction coverage from feature selection.
 
 ```python
-from fusionbench import generate_dataset
+from fusionbench import evaluate_dataset, generate_dataset
+from fusionbench.methods.averaging import SimpleAverage, TopN
+from fusionbench.methods.stacking import StackingLR
 
-bank = generate_dataset("native_close_switch", n_per_split=4_096, seed=1729)
-variant = generate_dataset("native_close_switch", n_per_split=4_096, seed=1729, material_fraction=0.8)
+baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
 
-# First case in the modified dataset. Rows are models and columns are classes.
-print(variant.test_preds[0].round(2))
-print("Observed class:", variant.test_y[0])
+default_bank = generate_dataset("native_close_switch", n_per_split=1_024, seed=1729)
+variant_bank = generate_dataset("native_close_switch", n_per_split=1_024, seed=1729, mixing=1.0)
+
+for label, ds in [("Default", default_bank), ("Additive logit control (mixing=1.0)", variant_bank)]:
+    res = evaluate_dataset(ds, baselines)
+    print(f"=== {label} ===")
+    print(res[["method", "fit_brier", "test_brier"]].to_string(index=False))
 ```
 
-## What happens on a sample of 4,096 cases?
+| Parameter | Default | Role | Effect |
+| --- | --- | --- | --- |
+| `mixing` | `0.0` | **Primary** | Interpolation weight in [0, 1] between the pure switch rule (0.0) and an additive logit control (1.0). |
+| `material_fraction` | `None` | **Primary** | Target share of instances where the two active operands differ by at least 0.25, in [0, 1]. `None` uses the uniform grid. |
+| `role_seed` | `0` | Secondary | Seed governing the anonymous assignment of columns to active roles, independent of the data sampling seed. |
 
-![Choose the score nearer a cutoff. Provider scores and the scenario diagnostic.](figures/native_close_switch.png)
+??? note "API reference & reproducibility details"
+    - **Scenario ID:** `native_close_switch`
+    - **Default tensor shape:** `(n_per_split, 6, 2)` · primary metric `brier`
+    - **Column identifiers (`model_ids`):** `p0`, `p1`, `p2`, `p3`, `p4`, `p5`
+    - **Taxonomy tags:** group `structured_rules` · Capability probe.
+    - **Packaged offline reference:** `load_reference_dataset("native_close_switch")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Implementation:** [fusionbench/scenarios/native_switch.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/native_switch.py)
 
-On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
-
-On the right, choose one score on each axis. The color gives the chance of a positive label under the switch rule. The chart shows the rule over the whole grid, including values between the scores the generator samples.
-
-The sample uses the default settings and seed 1729.
-
-## How the generator works
-
-The same anonymous feature generator as native_switch uses the operand closer to 27/64 at its default label law.
-
-Take the closer operand, breaking ties in favor of A, and interpolate with the additive-logit control using mixing. The control is sigmoid(0.2 + 0.7 × logit(A) + 0.7 × logit(B)).
-
-The generator records this reference probability for every class and example in `fit_oracle` and `test_oracle`. Use it to evaluate your fusion rule after fitting.
-
-## Generator parameters
-
-Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and `seed` controls default to 50,000 rows per split and seed 0. `null` means `None` in Python.
-
-| Parameter | Default | Effect |
-| --- | --- | --- |
-| `name` | `null` | Optional name for this dataset. |
-| `mixing` | `0.0` | Weight in [0, 1] of the additive-logit control in the label probability. Zero gives the native switch. |
-| `role_seed` | `0` | Nonnegative RNG seed for assigning anonymous provider slots to roles. Independent of the sampling seed. |
-| `material_fraction` | `null` | Target fraction in [0, 1] of rows where the two operands differ by at least 0.25. Null retains the original grid sampling. |
-
-## Dataset reference
-
-Scenario ID: `native_close_switch`. The default configuration has 6 models and 2 classes. The benchmark reports `brier` as its primary metric. The provider columns are `p0`, `p1`, `p2`, `p3`, `p4`, `p5`.
-
-Standard panel `standard-v6` · group `structured_rules` · `capability_probe`.
-
-Load the fixed `reference-v1` bank offline with `load_reference_dataset("native_close_switch")`. It contains 128 fit and 128 test rows from seed 1729. See [reference provenance](../reference-provenance.md) for checksums and replay details.
-
-[Generator source](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/native_switch.py) · [Scenario catalog](../scenarios.md)

@@ -1,63 +1,87 @@
-# One condition can rescue a positive case
+# Hard Rescue
 
-Several different conditions can produce the same positive label. Each condition has its own detectors. One well-supported condition is enough.
+<div class="fb-meta-strip">
+  <span class="fb-badge fb-badge--id">hardrescue</span>
+  <span class="fb-badge">Structured Rules</span>
+  <span class="fb-badge">6 base models · Binary (2 classes)</span>
+  <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
+</div>
 
-With three independent conditions whose probabilities are 90%, 10% and 10%, the chance that at least one holds is about **92%**. Averaging the three numbers would give only 37%.
+<p class="fb-lead" markdown="1">Disjunctive label ($Y = C_1 \lor \dots \lor C_d$) where a single firing condition suffices.</p>
 
-## Try it
+The dual of `hardveto`: a positive outcome occurs if *any* of $d$ latent conditions holds, each monitored by replicate detectors. When only one condition fires, probability averaging dilutes its strong positive signal across the remaining inactive groups, whereas max-like or noisy-OR fusion preserves the rescue.
 
-Compare cases with one active condition to those with several. A method that depends on broad agreement can miss the first group.
+## Generative Model & Bayes Oracle
+
+Draw $d = \text{n\_detect}$ independent latent bits $C_1, \dots, C_d \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigvee_{j=1}^{d} C_j$. Each condition $C_j$ is observed by `rep` $= 2$ conditionally independent calibrated detectors $p_{j,i}$ of accuracy $0.88$.
+
+| Model columns | Role in the ensemble pool |
+| --- | --- |
+| `c0_d0`, `c0_d1` | Replicate detectors for latent trigger condition $C_1$. |
+| `c1_d0`, `c1_d1` | Replicate detectors for latent trigger condition $C_2$. |
+| `c2_d0`, `c2_d1` | Replicate detectors for latent trigger condition $C_3$. |
+
+!!! info "Decisive instance definition"
+    Positive instance triggered by exactly one active condition ($\sum_{j=1}^{d} C_j = 1$).
+
+**Bayes-optimal fusion rule**
+
+Form each condition posterior $\hat{p}_j = \sigma\!\bigl(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{j,i})\bigr)$ by summing its replicate log-odds; under independent bits, Bayes' rule gives the noisy-OR:
+
+$$
+q^\star(\mathbf{p}) = 1 - \prod_{j=1}^{d} (1 - \hat{p}_j).
+$$
+
+## Diagnostic Profile
+
+<figure class="fb-figure" markdown="1">
+  <img src="../figures/hardrescue.png" alt="Hard Rescue diagnostic figure">
+  <figcaption markdown="1">**Left:** A single high-confidence trigger drives the noisy-OR posterior near 1.0 even when all other conditions are inactive. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `decisive_fraction` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+</figure>
+
+| Method | Models used | Test Brier ↓ | Excess over Oracle |
+| --- | ---: | ---: | ---: |
+| Best single (c0_d0) | `1 / 6` | `0.6633` | `+0.6144` |
+| Simple average | `6 / 6` | `0.4169` | `+0.3680` |
+| Top-N (Brier) | `6 / 6` | `0.4169` | `+0.3680` |
+| Caruana (Brier) | `6 / 6` | `0.4209` | `+0.3720` |
+| Stacking LR | `6 / 6` | `0.0686` | `+0.0197` |
+| Stacking GBDT | `6 / 6` | `0.0556` | `+0.0067` |
+| Bayes oracle | `6 / 6` | `0.0489` | — |
+
+## Controlled Interventions
+
+Increase `decisive_fraction` or `n_detect` to amplify positives triggered by a single condition, where averaging suffers severe dilution.
 
 ```python
-from fusionbench import generate_dataset
+from fusionbench import evaluate_dataset, generate_dataset
+from fusionbench.methods.averaging import SimpleAverage, TopN
+from fusionbench.methods.stacking import StackingLR
 
-bank = generate_dataset("hardrescue", n_per_split=4_096, seed=1729)
-variant = generate_dataset("hardrescue", n_per_split=4_096, seed=1729, decisive_fraction=0.8)
+baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
 
-# First case in the modified dataset. Rows are models and columns are classes.
-print(variant.test_preds[0].round(2))
-print("Observed class:", variant.test_y[0])
+default_bank = generate_dataset("hardrescue", n_per_split=1_024, seed=1729)
+variant_bank = generate_dataset("hardrescue", n_per_split=1_024, seed=1729, decisive_fraction=0.8)
+
+for label, ds in [("Default", default_bank), ("Single-condition positives (decisive_fraction=0.8)", variant_bank)]:
+    res = evaluate_dataset(ds, baselines)
+    print(f"=== {label} ===")
+    print(res[["method", "fit_brier", "test_brier"]].to_string(index=False))
 ```
 
-## What happens on a sample of 4,096 cases?
+| Parameter | Default | Role | Effect |
+| --- | --- | --- | --- |
+| `decisive_fraction` | `None` | **Primary** | Target share of decisive instances within the eligible class, in [0, 1]. `None` preserves the natural conditional share. |
+| `n_detect` | `3` | **Primary** | Number of alternative latent conditions that can trigger a positive label. |
+| `positive_prevalence` | `None` | Secondary | Target prevalence of the positive class in [0, 1]. `None` preserves the natural prevalence under fair independent bits. |
+| `accuracy` | `0.88` | Secondary | Target classification accuracy of each base detector on the binary condition it observes. |
+| `rep` | `2` | Secondary | Number of independent replicate detectors assigned to each latent Boolean condition. |
 
-![One condition can rescue a positive case. Provider scores and the scenario diagnostic.](figures/hardrescue.png)
+??? note "API reference & reproducibility details"
+    - **Scenario ID:** `hardrescue`
+    - **Default tensor shape:** `(n_per_split, 6, 2)` · primary metric `macro_f1`
+    - **Column identifiers (`model_ids`):** `c0_d0`, `c0_d1`, `c1_d0`, `c1_d1`, `c2_d0`, `c2_d1`
+    - **Taxonomy tags:** group `structured_rules` · Capability probe.
+    - **Packaged offline reference:** `load_reference_dataset("hardrescue")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Implementation:** [fusionbench/scenarios/gates.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/gates.py)
 
-On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
-
-On the right, find the average model prediction on the horizontal axis. The vertical axis gives the positive probability from the known generation rule (the oracle). Above the diagonal, the average was too low. Darker cells contain more test cases.
-
-The sample uses the default settings and seed 1729.
-
-## How the generator works
-
-Any one of several latent conditions can trigger the positive label. Each condition has its own replicated detectors.
-
-Decisive case in this generator. A positive case with exactly one active condition.
-
-Under default independent bits, subtract the product of all absence probabilities from one. With a prevalence or decisive-case intervention, integrate the OR label over the reweighted latent count distribution.
-
-The generator records this reference probability for every class and example in `fit_oracle` and `test_oracle`. Use it to evaluate your fusion rule after fitting.
-
-## Generator parameters
-
-Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and `seed` controls default to 50,000 rows per split and seed 0. `null` means `None` in Python.
-
-| Parameter | Default | Effect |
-| --- | --- | --- |
-| `name` | `null` | Optional name for this dataset. |
-| `positive_prevalence` | `null` | Target positive-class fraction in [0, 1]. Null preserves its natural prevalence. |
-| `decisive_fraction` | `null` | Target fraction of decisive cases within the eligible label, in [0, 1]. Null preserves the natural conditional fraction. Settings assigning positive mass to impossible cases are rejected. |
-| `n_detect` | `3` | Number of alternative conditions that can trigger a positive label. |
-| `accuracy` | `0.88` | Probability that an individual detector correctly identifies the binary condition it observes. Finite samples will vary. |
-| `rep` | `2` | Number of independent detectors observing each latent Boolean condition. |
-
-## Dataset reference
-
-Scenario ID: `hardrescue`. The default configuration has 6 models and 2 classes. The benchmark reports `macro_f1` as its primary metric. The provider columns are `c0_d0`, `c0_d1`, `c1_d0`, `c1_d1`, `c2_d0`, `c2_d1`.
-
-Standard panel `standard-v6` · group `structured_rules` · `capability_probe`.
-
-Load the fixed `reference-v1` bank offline with `load_reference_dataset("hardrescue")`. It contains 128 fit and 128 test rows from seed 1729. See [reference provenance](../reference-provenance.md) for checksums and replay details.
-
-[Generator source](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/gates.py) · [Scenario catalog](../scenarios.md)

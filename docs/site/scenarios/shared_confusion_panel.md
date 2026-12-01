@@ -1,69 +1,86 @@
-# Choose which classes look alike
+# Shared Confusion Panel
 
-This generator lets you decide where the most plausible wrong answer goes. Supply a matrix whose rows are true classes and whose columns are preferred wrong classes.
+<div class="fb-meta-strip">
+  <span class="fb-badge fb-badge--id">shared_confusion_panel</span>
+  <span class="fb-badge">Additional Generator</span>
+  <span class="fb-badge">3 base models · Multiclass (10 classes)</span>
+  <span class="fb-badge fb-badge--muted">Evaluated on labels</span>
+</div>
 
-For a true class A, give B all the destination weight and enable swaps. Each affected provider moves its largest wrong-class score to B while keeping the score of A fixed. Provider-specific matrices can make one model favor C instead.
+<p class="fb-lead" markdown="1">Configurable confusion matrices separating shared and private runner-up class preferences.</p>
 
-## Try it
+Extends `multiclass_provider_panel` with exact, controllable matrices for redirecting incorrect predictions. By swapping the largest wrong class probability of each model into a specified destination class without altering its true class probability or sorted score distribution, this generator isolates how much value a multiclass combiner extracts from *which* wrong class each base model prefers.
 
-Compare zero swap strength with a populated matrix at full strength. This tests whether a method can use the identities of competing classes as well as the probability given to the leading class.
+## Generative Model & Bayes Oracle
+
+Starts from `multiclass_provider_panel` predictions. With probability `strength`, each model $j \in \{0, 1, 2\}$ selects either the shared destination matrix `shared_matrix` (probability $1 - \text{deviation\_mix}$) or its own `provider_matrices[j]` (probability `deviation_mix`), draws a wrong destination class $d \neq Y$ proportional to row $Y$, and swaps $p_{j, d}$ with its largest incorrect class score. At the default settings (`strength=0.0`, `shared_matrix=None`), no swaps are injected.
+
+| Model columns | Role in the ensemble pool |
+| --- | --- |
+| `provider_0` … `provider_2` | Three heterogeneous $C$-class base models subject to configurable shared or private wrong class swaps. |
+
+**Bayes-optimal fusion rule**
+
+No analytic posterior is exposed in `Dataset`. Use matched controls comparing `strength=0.0` against
+`strength=1.0`, and `deviation_mix=0.0` (shared confusions) against `deviation_mix=1.0` (private confusions).
+
+## Diagnostic Profile
+
+<figure class="fb-figure" markdown="1">
+  <img src="../figures/shared_confusion_panel.png" alt="Shared Confusion Panel diagnostic figure">
+  <figcaption markdown="1">**Left:** At default settings (strength = 0), no wrong class swaps are injected and runner-up frequencies stay roughly uniform until shared_matrix and strength > 0 are supplied. **Right:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, and gradient-boosted stacking. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+</figure>
+
+| Method | Models used | Fit Brier ↓ | Test Brier ↓ |
+| --- | ---: | ---: | ---: |
+| Best single (provider_1) | `1 / 3` | `0.0685` | `0.0678` |
+| Simple average | `3 / 3` | `0.0679` | `0.0707` |
+| Top-N (Brier) | `2 / 3` | `0.0625` | `0.0667` |
+| Caruana (Brier) | `2 / 3` | `0.0616` | `0.0643` |
+| Stacking LR | `3 / 3` | `0.0069` | `0.0213` |
+| Stacking GBDT | `3 / 3` | `0.0004` | `0.0204` |
+
+## Controlled Interventions
+
+Hold all base model margins fixed while turning `strength` from `0.0` to `1.0` with a populated `shared_matrix` to test whether a multiclass combiner leverages the identities of competing classes.
 
 ```python
-from fusionbench import generate_dataset
+from fusionbench import evaluate_dataset, generate_dataset
+from fusionbench.methods.averaging import SimpleAverage, TopN
+from fusionbench.methods.stacking import StackingLR
 
-bank = generate_dataset("shared_confusion_panel", n_per_split=4_096, seed=1729)
-variant = generate_dataset("shared_confusion_panel", n_per_split=4_096, seed=1729, n_classes=3, strength=1.0, shared_matrix=[[0, 1, 0], [1, 0, 0], [0, 0, 0]])
+baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
 
-# First case in the modified dataset. Rows are models and columns are classes.
-print(variant.test_preds[0].round(2))
-print("Observed class:", variant.test_y[0])
+default_bank = generate_dataset("shared_confusion_panel", n_per_split=1_024, seed=1729)
+variant_bank = generate_dataset("shared_confusion_panel", n_per_split=1_024, seed=1729, n_classes=3, strength=1.0, shared_matrix=[[0, 1, 0], [1, 0, 0], [0, 0, 0]])
+
+for label, ds in [("Default", default_bank), ("Three-class symmetric 0 ↔ 1 confusion", variant_bank)]:
+    res = evaluate_dataset(ds, baselines)
+    print(f"=== {label} ===")
+    print(res[["method", "fit_brier", "test_brier"]].to_string(index=False))
 ```
 
-## What happens on a sample of 4,096 cases?
+| Parameter | Default | Role | Effect |
+| --- | --- | --- | --- |
+| `shared_matrix` | `None` | **Primary** | Nonnegative $C \times C$ matrix (zero diagonal) specifying shared preferred wrong class destinations. |
+| `strength` | `0.0` | **Primary** | Probability in [0, 1] of swapping the runner-up class score to a sampled destination for each instance and model. |
+| `deviation_mix` | `0.0` | **Primary** | Probability in [0, 1] that a confused prediction uses a destination class specific to that model rather than the shared confusion matrix. |
+| `n_classes` | `10` | Secondary | Number of target classes (integer ≥ 2; ≥ 3 for the multiclass confusion panels). |
+| `separation` | `6.0` | Secondary | Base logit separation added to the true class before applying difficulty and model strength multipliers. |
+| `hard_fraction` | `0.15` | Secondary | Fraction of instances marked as difficult, in [0, 1]. |
+| `hard_scale` | `0.55` | Secondary | Multiplier in [0, 1] attenuating class separation on difficult instances. |
+| `shared_error` | `0.65` | Secondary | Fraction in [0, 1] of Gaussian logit noise shared across all three base models for each class. |
+| `strengths` | `(1.0, 0.9, 0.8)` | Secondary | Three nonnegative signal strength multipliers, one for each base model. |
+| `temperatures` | `(1.5, 1.0, 0.75)` | Secondary | Three positive softmax temperature divisors, one for each base model. |
+| `votes` | `(31, 7)` | Secondary | Two nonnegative integers specifying finite multinomial vote counts for models 1 and 2 (`0` keeps continuous probabilities). |
+| `confusion_bias` | `0.0` | Secondary | Nonnegative logit boost added to a wrong class specific to each model on difficult instances. |
+| `provider_matrices` | `None` | Secondary | Three $C \times C$ matrices specifying wrong class destinations private to each model (`None` reuses `shared_matrix`). |
 
-![Choose which classes look alike. Provider scores and the scenario diagnostic.](figures/shared_confusion_panel.png)
+??? note "API reference & reproducibility details"
+    - **Scenario ID:** `shared_confusion_panel`
+    - **Default tensor shape:** `(n_per_split, 3, 10)` · primary metric `brier`
+    - **Column identifiers (`model_ids`):** `provider_0`, `provider_1`, `provider_2`
+    - **Taxonomy tags:** Additional configurable generator.
+    - **Availability:** Registered generator loaded by explicit ID via `generate_dataset` (not part of the fixed 34-scenario aggregate suite).
+    - **Implementation:** [fusionbench/scenarios/shared_confusion_panel.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/shared_confusion_panel.py)
 
-On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
-
-On the right, pick a row for a true class. Read across to see which classes the average prediction chose for those cases. Entries off the diagonal are mistakes.
-
-The sample uses the default settings and seed 1729.
-
-## How the generator works
-
-Extend the multiclass provider panel with controlled class-to-class confusions by swapping two incorrect class scores. A shared matrix gives common destinations and optional provider matrices add deviations.
-
-No analytic posterior is exposed. The destination matrices define injected confusions in the generator, and do not by themselves determine the posterior given the reports.
-
-The dataset stores `None` in `fit_oracle` and `test_oracle`. Use the held-out labels to score your method.
-
-## Generator parameters
-
-Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and `seed` controls default to 50,000 rows per split and seed 0. `null` means `None` in Python.
-
-| Parameter | Default | Effect |
-| --- | --- | --- |
-| `name` | `null` | Optional name for this dataset. |
-| `n_classes` | `10` | Number of class columns (positive integer, at least two, with a minimum of three for the provider panels). |
-| `separation` | `6.0` | Nonnegative true-class logit boost before multiplying by difficulty and provider strength. |
-| `hard_fraction` | `0.15` | Target proportion of difficult rows, in [0, 1]. |
-| `hard_scale` | `0.55` | Multiplier in [0, 1] on the boost for difficult rows. |
-| `shared_error` | `0.65` | Fraction in [0, 1] of Gaussian class-logit noise shared across providers. |
-| `strengths` | `[1.0, 0.9, 0.8]` | Three nonnegative multipliers on the true-class boost, one per provider. |
-| `temperatures` | `[1.5, 1.0, 0.75]` | Three positive divisors on logits before softmax, one per provider. |
-| `votes` | `[31, 7]` | Two nonnegative integer vote counts for providers 1 and 2. Zero keeps continuous probabilities for that provider. |
-| `confusion_bias` | `0.0` | Nonnegative logit boost for provider-specific wrong classes on difficult rows in the base panel. |
-| `shared_matrix` | `null` | Nonnegative C × C destination weights indexed by true class then wrong class. The diagonal must be zero and positive rows are normalized. Null supplies no shared destinations. |
-| `provider_matrices` | `null` | Three C × C destination matrices. Null makes all three providers use shared destinations. |
-| `strength` | `0.0` | Per-report probability in [0, 1] of applying the swap when the chosen destination row has nonzero mass. |
-| `deviation_mix` | `0.0` | Probability in [0, 1] of using provider-specific destinations for injected confusions. |
-
-## Dataset reference
-
-Scenario ID: `shared_confusion_panel`. The default configuration has 3 models and 10 classes. The benchmark reports `brier` as its primary metric. The provider columns are `provider_0`, `provider_1`, `provider_2`.
-
-Additional generator.
-
-This generator is available by explicit ID. Packaged reference banks cover the standard panel.
-
-[Generator source](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/shared_confusion_panel.py) · [Scenario catalog](../scenarios.md)

@@ -1,21 +1,20 @@
-# Design of the benchmark
+# Benchmark Design Principles
 
-FusionBench takes the **provider report** as the unit of input. A report is a probability vector over the same ordered classes for every provider. A fusion method sees a bank of these vectors and training labels, fits once, and predicts class probabilities for new reports. Studying fusion in this space makes it possible to prescribe the dependence between providers and inspect how a method reacts to it. Training the underlying classifiers on raw images or signals is a separate experiment.
+FusionBench takes **class probabilities predicted by base models** as the controlled experimental unit. Every dataset supplies aligned probability vectors $\mathbf{p}_1, \dots, \mathbf{p}_M \in \Delta^{C-1}$ over a shared ordered class set together with target labels. A fusion method fits once on the fitting split and outputs calibrated class probabilities on the held-out test split. Studying fusion in prediction space makes it possible to prescribe error covariance, nonlinear interactions, context routing, and deployment shifts explicitly, separating the mechanics of ensemble combination from training base models on raw modalities.
 
-## What a scenario controls
+## What a Scenario Controls
 
-A scenario specifies a joint distribution over reports and labels. Some scenarios draw the label and simulate noisy reports. Others define an observable interaction among reports and draw a label from its conditional probability. The latter can reveal an algorithm's ability to represent a known rule. Providers can also have different reliability by hidden region, or share errors within a scene. The [catalog](docs/site/scenarios.md) describes the mechanism for each standard ID.
+Each scenario specifies a joint distribution over base model predictions and class labels. Generative scenarios draw the label (or latent Boolean conditions) first and simulate noisy calibrated outputs; discriminative scenarios draw base scores first and sample labels from a planted conditional probability law. The latter directly probes whether an algorithm can express and discover a known rule.
 
-Several generators provide an analytic conditional probability. On a specified target law the true posterior minimizes the **expected** proper scoring loss among predictors with the same information. On a finite test draw another method can score better. For a thresholded metric such as macro-F1 the argmax of the posterior need not give the optimal decision. A generator can also provide an explicitly privileged reference that uses latent state unavailable to a method. Consult the scenario's `oracle_description` before interpreting a gap.
+Whenever the conditional posterior $q^\star(\mathbf{p}) = \Pr(Y \mid \mathbf{p}_1, \dots, \mathbf{p}_M)$ is analytically tractable, the scenario exposes it as a Bayes reference. Under any strictly proper scoring rule (such as Brier loss summed across classes), $q^\star$ minimizes expected risk among all predictors using the same base model outputs. On finite test samples a competing estimator can occasionally beat the empirical oracle score, and for thresholded metrics such as macro-$F_1$ the posterior argmax need not be optimal. Where a generator exposes latent quantities (such as scene IDs or hidden regions), consult the scenario documentation before interpreting an oracle gap.
 
-## What an evaluation holds fixed
+## Experimental Controls
 
-Compare methods on the same source rows and the same target rows. Tune the fusion and rank Top-N candidates using the source. Use fresh seeds to measure variation between generated banks. In scenarios with repeated rows per scene, keep scenes together when making any additional validation split or using scenes as resampling units. Repeatedly consulting a single test bank while developing a method makes that bank part of development.
+- **Paired evaluation:** Always fit and score competing methods on identical fitting and test rows. Rank `Top-N` prefixes and tune hyperparameters exclusively on the fitting split.
+- **Inference across seeds:** Use packaged offline reference datasets for exact implementation checks, and generate fresh seeds via `generate_dataset` to estimate sampling uncertainty.
+- **Grouping by scene:** In grouped scenarios (`grouped_rare_event`, `shared_error_bloc`, `rare_scene_specialist`), keep all rows sharing a `scene_id` together during validation splits or bootstrap resampling.
+- **Explicit weighting:** The default macro score weights all 30 standard scenarios equally. Weights over mechanism families and application profiles should be declared before inspecting test results and published alongside individual scenario scores.
 
-The default standard score weights each of 30 named scenarios equally. A substantive shift in its interpretation requires changing the panel version or publishing a separate weighting scheme. The public mechanism taxonomy supports other declared scientific questions and retains a record of their scenario weights. Operational-stress tags identify synthetic approximations to deployment concerns. How often those mechanisms occur in a particular application remains an empirical question. See [grouping and scoring](docs/site/scoring.md).
+## Reporting Checklist
 
-## What to record
-
-Record the FusionBench version, scenario or suite version, constructor arguments, sample sizes, seed, provider order, fit/test conditions, baselines and metric. For the fixed banks include the reference version and checksum. Report per-scenario results alongside any aggregate and keep comparisons paired across data seeds. The [evaluation guide](docs/site/evaluation.md) distinguishes the ordinary fit/test experiment from the transfer grid's additional validation split.
-
-The simulator isolates mechanisms under explicit assumptions. Real prediction banks can also include changes in image formation, class definitions, calibration, sampling or provider training that a given scenario omits. A discrepancy on a real bank is a reason to formulate and test a new scenario, then evaluate it together with the established suite. Synthetic performance on its own establishes performance on the specified laws.
+Record the FusionBench version, scenario IDs and parameters, sample sizes, data seeds, base model ordering, baselines, and scoring metrics. Report individual scenario or family breakdowns alongside aggregates, and keep paired comparisons aligned across seeds. Controlled synthetic laws isolate specific mechanisms under explicit assumptions; discrepancies observed on banks of real base models motivate formulating new controlled scenarios rather than extrapolating synthetic rankings uncritically.

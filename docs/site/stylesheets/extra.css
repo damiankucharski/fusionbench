@@ -1,0 +1,167 @@
+/* FusionBench academic documentation styling */
+
+:root {
+  --fb-primary: #145369;
+  --fb-accent: #c2591a;
+  --fb-badge-bg: rgba(20, 83, 105, 0.08);
+  --fb-badge-border: rgba(20, 83, 105, 0.22);
+  --fb-badge-text: #104254;
+  --fb-oracle-bg: rgba(16, 122, 87, 0.10);
+  --fb-oracle-border: rgba(16, 122, 87, 0.28);
+  --fb-oracle-text: #0e6346;
+  --fb-muted-bg: rgba(100, 116, 139, 0.10);
+  --fb-muted-border: rgba(100, 116, 139, 0.24);
+  --fb-muted-text: #475569;
+}
+
+[data-md-color-scheme="slate"] {
+  --fb-badge-bg: rgba(56, 189, 248, 0.12);
+  --fb-badge-border: rgba(56, 189, 248, 0.28);
+  --fb-badge-text: #bae6fd;
+  --fb-oracle-bg: rgba(52, 211, 153, 0.12);
+  --fb-oracle-border: rgba(52, 211, 153, 0.28);
+  --fb-oracle-text: #a7f3d0;
+  --fb-muted-bg: rgba(148, 163, 184, 0.14);
+  --fb-muted-border: rgba(148, 163, 184, 0.26);
+  --fb-muted-text: #cbd5e1;
+}
+
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #145369;
+  --md-primary-fg-color--light: #1e6e8a;
+  --md-primary-fg-color--dark: #0e3b4c;
+  --md-accent-fg-color: #c2591a;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #164e63;
+  --md-accent-fg-color: #ea8c4f;
+}
+
+/* Wider readable content column for multi-panel scientific figures */
+.md-grid {
+  max-width: 72rem;
+}
+
+.md-typeset {
+  font-size: 0.84rem;
+  line-height: 1.65;
+}
+
+.md-typeset h1 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-bottom: 0.45rem;
+}
+
+.md-typeset h2 {
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  margin-top: 1.8rem;
+  border-bottom: 1px solid var(--md-default-fg-color--lightest);
+  padding-bottom: 0.25rem;
+}
+
+/* Scenario metadata strip */
+.fb-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0.35rem 0 1.25rem 0;
+  align-items: center;
+}
+
+.fb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.18rem 0.58rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.4;
+  background: var(--fb-badge-bg);
+  border: 1px solid var(--fb-badge-border);
+  color: var(--fb-badge-text);
+  white-space: nowrap;
+}
+
+.fb-badge--id {
+  font-family: var(--md-code-font-family);
+  font-weight: 600;
+}
+
+.fb-badge--oracle {
+  background: var(--fb-oracle-bg);
+  border-color: var(--fb-oracle-border);
+  color: var(--fb-oracle-text);
+}
+
+.fb-badge--muted {
+  background: var(--fb-muted-bg);
+  border-color: var(--fb-muted-border);
+  color: var(--fb-muted-text);
+}
+
+/* Lead subtitle under scenario title */
+.fb-lead {
+  font-size: 0.96rem;
+  color: var(--md-default-fg-color--light);
+  margin-top: 0;
+  margin-bottom: 1.1rem;
+  line-height: 1.55;
+}
+
+/* Figures: crisp frame, clean white canvas in dark mode so plots remain legible */
+.fb-figure {
+  margin: 1.25rem 0 1.5rem 0;
+  padding: 0.75rem 0.85rem 0.65rem 0.85rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  background: #ffffff;
+}
+
+.fb-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.fb-figure figcaption {
+  margin-top: 0.6rem;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: #475569;
+}
+
+/* Compact parameter & role tables */
+.md-typeset table:not([class]) {
+  font-size: 0.78rem;
+}
+
+.md-typeset table:not([class]) th {
+  font-weight: 600;
+}
+
+/* Hero lead on home page */
+.fb-hero {
+  padding: 1.4rem 1.6rem;
+  border-radius: 0.6rem;
+  background: linear-gradient(135deg, rgba(20, 83, 105, 0.08), rgba(194, 89, 26, 0.05));
+  border: 1px solid var(--fb-badge-border);
+  margin-bottom: 1.5rem;
+}
+
+.fb-hero h1 {
+  margin-top: 0;
+}
+
+.fb-hero p:last-child {
+  margin-bottom: 0;
+}
+
+/* MathJax display equations spacing */
+.md-typeset .arithmatex {
+  overflow-x: auto;
+}

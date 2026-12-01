@@ -1,60 +1,87 @@
-# A model worth listening to on rare cases
+# Rare Specialist
 
-A generalist helps everywhere. A specialist helps in one region and guesses elsewhere. A third report gives a noisy clue about whether the case is in that region.
+<div class="fb-meta-strip">
+  <span class="fb-badge fb-badge--id">rare_specialist</span>
+  <span class="fb-badge">Context Routing</span>
+  <span class="fb-badge">3 base models · Binary (2 classes)</span>
+  <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
+</div>
 
-At the default settings about one in ten cases belongs to the specialist’s region. A global ranking mostly measures how the specialist behaves on the other nine. Its usefulness on the rare cases can disappear in that average.
+<p class="fb-lead" markdown="1">A strong regional specialist active on only 10% of instances, paired with a noisy routing cue.</p>
 
-## Try it
+Combines context routing with severe subpopulation scarcity. Because the specialist operates at chance on 90% of instances, its global accuracy (around 54%) and standalone Brier loss look dismal next to the 75% generalist. Global model selection (`Top-N`) discards it outright, and fixed linear weights cannot activate it selectively when `routing_cue` fires.
 
-Vary the region frequency and the cue accuracy separately. Those changes test different problems: seeing enough specialist cases and recognizing them when they occur.
+## Generative Model & Bayes Oracle
+
+Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and region indicator $R \sim \operatorname{Bernoulli}(\pi_R)$ with prevalence $\pi_R = \text{region\_prevalence} = 0.10$. Three binary votes $(g, s, c) \in \{0, 1\}^3$ are drawn independently given $(Y, R)$:
+
+* `generalist` ($g$): matches $Y$ with accuracy $a_G = 0.75$ (reports $0.75$ or $0.25$);
+* `specialist` ($s$): matches $Y$ with accuracy $0.5 + R \cdot \Delta_S$, where $\Delta_S = \text{specialist\_gain} = 0.40$ ($90\%$ inside its region, $50\%$ outside; reports $0.75$ or $0.25$);
+* `routing_cue` ($c$): matches $R$ with accuracy $a_C = 0.85$ (reports $0.75$ or $0.25$).
+
+| Model columns | Role in the ensemble pool |
+| --- | --- |
+| `generalist` | Moderate classifier ($75\%$ accuracy) active uniformly across all instances. |
+| `specialist` | Accurate specialist ($90\%$) on the $10\%$ active region; random guessing elsewhere. |
+| `routing_cue` | Noisy indicator ($85\%$ accuracy) of whether the specialist region is active. |
+
+**Bayes-optimal fusion rule**
+
+Marginalise the unobserved region $R \in \{0, 1\}$ conditional on the routing cue vote $c$ and specialist vote $s$, then combine with the generalist likelihood $\Pr(g \mid Y = y)$ via Bayes' rule:
+
+$$
+\Pr(s, c \mid Y=y) = \pi_R \Pr(c \mid R=1)\Pr(s \mid Y=y, R=1) + \tfrac{1}{2}(1-\pi_R)\Pr(c \mid R=0).
+$$
+
+## Diagnostic Profile
+
+<figure class="fb-figure" markdown="1">
+  <img src="../figures/rare_specialist.png" alt="Rare Specialist diagnostic figure">
+  <figcaption markdown="1">**Left:** The specialist looks poor globally (and outside its region) yet sharply beats the generalist on the rare 10% slice. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `region_prevalence` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+</figure>
+
+| Method | Models used | Test Brier ↓ | Excess over Oracle |
+| --- | ---: | ---: | ---: |
+| Best single (generalist) | `1 / 3` | `0.3730` | `+0.0085` |
+| Simple average | `3 / 3` | `0.4391` | `+0.0745` |
+| Top-N (Brier) | `1 / 3` | `0.3730` | `+0.0085` |
+| Caruana (Brier) | `2 / 3` | `0.3719` | `+0.0074` |
+| Stacking LR | `3 / 3` | `0.3714` | `+0.0069` |
+| Stacking GBDT | `3 / 3` | `0.3653` | `+0.0007` |
+| Bayes oracle | `3 / 3` | `0.3646` | — |
+
+## Controlled Interventions
+
+Vary `region_prevalence` (sample scarcity) and `cue_accuracy` (routing observability) separately to distinguish insufficient exposure to rare cases from inability to learn conditional routing.
 
 ```python
-from fusionbench import generate_dataset
+from fusionbench import evaluate_dataset, generate_dataset
+from fusionbench.methods.averaging import SimpleAverage, TopN
+from fusionbench.methods.stacking import StackingLR
 
-bank = generate_dataset("rare_specialist", n_per_split=4_096, seed=1729)
-variant = generate_dataset("rare_specialist", n_per_split=4_096, seed=1729, region_prevalence=0.02)
+baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
 
-# First case in the modified dataset. Rows are models and columns are classes.
-print(variant.test_preds[0].round(2))
-print("Observed class:", variant.test_y[0])
+default_bank = generate_dataset("rare_specialist", n_per_split=1_024, seed=1729)
+variant_bank = generate_dataset("rare_specialist", n_per_split=1_024, seed=1729, region_prevalence=0.02)
+
+for label, ds in [("Default", default_bank), ("Very rare specialist region (2%)", variant_bank)]:
+    res = evaluate_dataset(ds, baselines)
+    print(f"=== {label} ===")
+    print(res[["method", "fit_brier", "test_brier"]].to_string(index=False))
 ```
 
-## What happens on a sample of 4,096 cases?
+| Parameter | Default | Role | Effect |
+| --- | --- | --- | --- |
+| `region_prevalence` | `0.1` | **Primary** | Probability in [0, 1] that an instance lies in the active region of the specialist. |
+| `cue_accuracy` | `0.85` | **Primary** | Accuracy of the noisy binary cue indicating membership in the specialist region, in [0.5, 1]. |
+| `specialist_gain` | `0.4` | **Primary** | Accuracy advantage of the specialist above 0.5 inside its active region, in [0, 0.5]. |
+| `generalist_accuracy` | `0.75` | Secondary | Accuracy of the generalist model across both regions, in [0.5, 1]. |
 
-![A model worth listening to on rare cases. Provider scores and the scenario diagnostic.](figures/rare_specialist.png)
+??? note "API reference & reproducibility details"
+    - **Scenario ID:** `rare_specialist`
+    - **Default tensor shape:** `(n_per_split, 3, 2)` · primary metric `brier`
+    - **Column identifiers (`model_ids`):** `generalist`, `specialist`, `routing_cue`
+    - **Taxonomy tags:** group `context_routing` · Capability probe, Operational stress.
+    - **Packaged offline reference:** `load_reference_dataset("rare_specialist")` (128 fit / 128 test rows, seed `1729`, archive `reference-v3` — see [Reference Provenance](../reference-provenance.md)).
+    - **Implementation:** [fusionbench/scenarios/rare_specialist.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/rare_specialist.py)
 
-On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
-
-On the right, find the average model prediction on the horizontal axis. The vertical axis gives the positive probability from the known generation rule (the oracle). Above the diagonal, the average was too low. Darker cells contain more test cases.
-
-The sample uses the default settings and seed 1729.
-
-## How the generator works
-
-A stable generalist, a regional specialist and a noisy routing cue report binary scores. The specialist is at chance outside its region.
-
-Sum the binary vote likelihoods over the unobserved region using the observed cue.
-
-The generator records this reference probability for every class and example in `fit_oracle` and `test_oracle`. Use it to evaluate your fusion rule after fitting.
-
-## Generator parameters
-
-Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and `seed` controls default to 50,000 rows per split and seed 0. `null` means `None` in Python.
-
-| Parameter | Default | Effect |
-| --- | --- | --- |
-| `name` | `null` | Optional name for this dataset. |
-| `region_prevalence` | `0.1` | Fraction of rows from the specialist region, in [0, 1]. |
-| `specialist_gain` | `0.4` | Specialist accuracy above chance in its region, in [0, 0.5]. |
-| `cue_accuracy` | `0.85` | Accuracy of the binary region cue, in [0.5, 1]. |
-| `generalist_accuracy` | `0.75` | Accuracy of the generalist in either region, in [0.5, 1]. |
-
-## Dataset reference
-
-Scenario ID: `rare_specialist`. The default configuration has 3 models and 2 classes. The benchmark reports `brier` as its primary metric. The provider columns are `generalist`, `specialist`, `routing_cue`.
-
-Standard panel `standard-v6` · group `context_routing` · `capability_probe`, `operational_stress`.
-
-Load the fixed `reference-v3` bank offline with `load_reference_dataset("rare_specialist")`. It contains 128 fit and 128 test rows from seed 1729. See [reference provenance](../reference-provenance.md) for checksums and replay details.
-
-[Generator source](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/rare_specialist.py) · [Scenario catalog](../scenarios.md)

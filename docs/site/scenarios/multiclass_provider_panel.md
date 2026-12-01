@@ -1,65 +1,84 @@
-# Combining smooth probabilities with vote counts
+# Multiclass Panel & Voting
 
-Three models classify the same cases, but they report their answers differently. One returns continuous probabilities and the other two can report fractions from a finite vote.
+<div class="fb-meta-strip">
+  <span class="fb-badge fb-badge--id">multiclass_provider_panel</span>
+  <span class="fb-badge">Additional Generator</span>
+  <span class="fb-badge">3 base models · Multiclass (10 classes)</span>
+  <span class="fb-badge fb-badge--muted">Evaluated on labels</span>
+</div>
 
-A seven-vote model can report zero votes for a class that a continuous model gives a small positive probability. That difference can come from rounding through sampling even when both start with similar evidence.
+<p class="fb-lead" markdown="1">Three heterogeneous multiclass models mixing continuous probabilities with quantised vote counts.</p>
 
-## Try it
+Simulates realistic multiclass ensembles combining diverse model families (such as a calibrated neural network or logistic model alongside tree ensembles reporting discrete vote fractions like $k/31$ or $k/7$). Models differ simultaneously in strength, softmax temperature, shared error, difficulty attenuation, and reporting resolution, enabling controlled study of quantisation and temperature mismatch.
 
-Turn voting off and on at a fixed seed. This isolates the effect of limited reporting precision from changes in the underlying examples.
+## Generative Model & Bayes Oracle
+
+Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ ($C = 10$) and difficulty indicator $H \sim \operatorname{Bernoulli}(\text{hard\_fraction})$ (`hard_fraction` $= 0.15$). Each model $j \in \{0, 1, 2\}$ receives shared and private unit-variance Gaussian logits $\mathbf{z}_j$ for each class with pairwise correlation `shared_error` $= 0.65$, a true class boost $\text{separation} \cdot s_j \cdot (\text{hard\_scale} \text{ if } H = 1)$ using strength $s_j$ from `strengths`, optional `confusion_bias` on hard instances, and temperature scaling $\mathbf{p}_j = \operatorname{softmax}(\mathbf{z}_j / T_j)$ using $T_j$ from `temperatures`. Models 1 and 2 then draw multinomial vote frequencies of size `votes` $= (31, 7)$.
+
+| Model columns | Role in the ensemble pool |
+| --- | --- |
+| `provider_0` | Strongest continuous model (strength $1.0$, temperature $1.5$, unquantised probabilities). |
+| `provider_1` | Intermediate discrete model (strength $0.9$, temperature $1.0$, $31$ votes). |
+| `provider_2` | Coarser sharp-temperature model (strength $0.8$, temperature $0.75$, $7$ votes). |
+
+**Bayes-optimal fusion rule**
+
+No analytic posterior is exposed in `Dataset` due to the joint interaction of latent difficulty, shared
+Gaussian noise, and multinomial vote sampling. Compare methods on held-out test labels.
+
+## Diagnostic Profile
+
+<figure class="fb-figure" markdown="1">
+  <img src="../figures/multiclass_provider_panel.png" alt="Multiclass Panel & Voting diagnostic figure">
+  <figcaption markdown="1">**Left:** Finite multinomial voting discretises reported probabilities and introduces exact zero class scores. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, and gradient-boosted stacking. **Right:** Sweeping `shared_error` shows how the reference baselines respond across controlled parameter values. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+</figure>
+
+| Method | Models used | Fit Brier ↓ | Test Brier ↓ |
+| --- | ---: | ---: | ---: |
+| Best single (provider_1) | `1 / 3` | `0.0685` | `0.0678` |
+| Simple average | `3 / 3` | `0.0679` | `0.0707` |
+| Top-N (Brier) | `2 / 3` | `0.0625` | `0.0667` |
+| Caruana (Brier) | `2 / 3` | `0.0616` | `0.0643` |
+| Stacking LR | `3 / 3` | `0.0069` | `0.0213` |
+| Stacking GBDT | `3 / 3` | `0.0004` | `0.0204` |
+
+## Controlled Interventions
+
+Toggle `votes=(0, 0)` vs. `votes=(31, 7)` at the same seed: latent examples stay paired, isolating the exact effect of finite vote quantisation (including exact zero probabilities) on log space vs. probability space fusion methods.
 
 ```python
-from fusionbench import generate_dataset
+from fusionbench import evaluate_dataset, generate_dataset
+from fusionbench.methods.averaging import SimpleAverage, TopN
+from fusionbench.methods.stacking import StackingLR
 
-bank = generate_dataset("multiclass_provider_panel", n_per_split=4_096, seed=1729)
-variant = generate_dataset("multiclass_provider_panel", n_per_split=4_096, seed=1729, votes=[0, 0])
+baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
 
-# First case in the modified dataset. Rows are models and columns are classes.
-print(variant.test_preds[0].round(2))
-print("Observed class:", variant.test_y[0])
+default_bank = generate_dataset("multiclass_provider_panel", n_per_split=1_024, seed=1729)
+variant_bank = generate_dataset("multiclass_provider_panel", n_per_split=1_024, seed=1729, votes=[0, 0])
+
+for label, ds in [("Default", default_bank), ("Continuous probabilities (votes=(0, 0))", variant_bank)]:
+    res = evaluate_dataset(ds, baselines)
+    print(f"=== {label} ===")
+    print(res[["method", "fit_brier", "test_brier"]].to_string(index=False))
 ```
 
-## What happens on a sample of 4,096 cases?
+| Parameter | Default | Role | Effect |
+| --- | --- | --- | --- |
+| `votes` | `(31, 7)` | **Primary** | Two nonnegative integers specifying finite multinomial vote counts for models 1 and 2 (`0` keeps continuous probabilities). |
+| `shared_error` | `0.65` | **Primary** | Fraction in [0, 1] of Gaussian logit noise shared across all three base models for each class. |
+| `confusion_bias` | `0.0` | **Primary** | Nonnegative logit boost added to a wrong class specific to each model on difficult instances. |
+| `n_classes` | `10` | Secondary | Number of target classes (integer ≥ 2; ≥ 3 for the multiclass confusion panels). |
+| `separation` | `6.0` | Secondary | Base logit separation added to the true class before applying difficulty and model strength multipliers. |
+| `hard_fraction` | `0.15` | Secondary | Fraction of instances marked as difficult, in [0, 1]. |
+| `hard_scale` | `0.55` | Secondary | Multiplier in [0, 1] attenuating class separation on difficult instances. |
+| `strengths` | `(1.0, 0.9, 0.8)` | Secondary | Three nonnegative signal strength multipliers, one for each base model. |
+| `temperatures` | `(1.5, 1.0, 0.75)` | Secondary | Three positive softmax temperature divisors, one for each base model. |
 
-![Combining smooth probabilities with vote counts. Provider scores and the scenario diagnostic.](figures/multiclass_provider_panel.png)
+??? note "API reference & reproducibility details"
+    - **Scenario ID:** `multiclass_provider_panel`
+    - **Default tensor shape:** `(n_per_split, 3, 10)` · primary metric `brier`
+    - **Column identifiers (`model_ids`):** `provider_0`, `provider_1`, `provider_2`
+    - **Taxonomy tags:** Additional configurable generator.
+    - **Availability:** Registered generator loaded by explicit ID via `generate_dataset` (not part of the fixed 34-scenario aggregate suite).
+    - **Implementation:** [fusionbench/scenarios/multiclass_provider_panel.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/multiclass_provider_panel.py)
 
-On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
-
-On the right, pick a row for a true class. Read across to see which classes the average prediction chose for those cases. Entries off the diagonal are mistakes.
-
-The sample uses the default settings and seed 1729.
-
-## How the generator works
-
-Three providers combine shared and private class-logit noise with a true-class boost that weakens on hard examples. Providers differ in signal strength, temperature and vote resolution.
-
-No analytic posterior is exposed. The latent difficulty and vote draws affect the observed distributions and would need to be integrated for a report-conditioned oracle.
-
-The dataset stores `None` in `fit_oracle` and `test_oracle`. Use the held-out labels to score your method.
-
-## Generator parameters
-
-Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and `seed` controls default to 50,000 rows per split and seed 0. `null` means `None` in Python.
-
-| Parameter | Default | Effect |
-| --- | --- | --- |
-| `name` | `null` | Optional name for this dataset. |
-| `n_classes` | `10` | Number of class columns (positive integer, at least two, with a minimum of three for the provider panels). |
-| `separation` | `6.0` | Nonnegative true-class logit boost before multiplying by difficulty and provider strength. |
-| `hard_fraction` | `0.15` | Target proportion of difficult rows, in [0, 1]. |
-| `hard_scale` | `0.55` | Multiplier in [0, 1] on the boost for difficult rows. |
-| `shared_error` | `0.65` | Fraction in [0, 1] of Gaussian class-logit noise shared across providers. |
-| `strengths` | `[1.0, 0.9, 0.8]` | Three nonnegative multipliers on the true-class boost, one per provider. |
-| `temperatures` | `[1.5, 1.0, 0.75]` | Three positive divisors on logits before softmax, one per provider. |
-| `votes` | `[31, 7]` | Two nonnegative integer vote counts for providers 1 and 2. Zero keeps continuous probabilities for that provider. |
-| `confusion_bias` | `0.0` | Nonnegative logit boost for provider-specific wrong classes on difficult rows in the base panel. |
-
-## Dataset reference
-
-Scenario ID: `multiclass_provider_panel`. The default configuration has 3 models and 10 classes. The benchmark reports `brier` as its primary metric. The provider columns are `provider_0`, `provider_1`, `provider_2`.
-
-Additional generator.
-
-This generator is available by explicit ID. Packaged reference banks cover the standard panel.
-
-[Generator source](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/multiclass_provider_panel.py) · [Scenario catalog](../scenarios.md)

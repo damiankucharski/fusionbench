@@ -1,64 +1,88 @@
-# A rescue helps only if the safety check passes
+# Compound Gate
 
-A case is positive if either the main condition or a backup condition holds, provided it also passes a safety check.
+<div class="fb-meta-strip">
+  <span class="fb-badge fb-badge--id">compound</span>
+  <span class="fb-badge">Structured Rules</span>
+  <span class="fb-badge">9 base models · Binary (2 classes)</span>
+  <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
+</div>
 
-When the main condition fails, evidence for the backup should raise the prediction on a safe case. The same backup evidence cannot rescue an unsafe case. The value of one detector depends on what the others measured.
+<p class="fb-lead" markdown="1">Mixed disjunction and veto $Y = (\text{core} \lor \text{rescue}) \land \text{safe}$ requiring nested structure.</p>
 
-## Try it
+Combines three distinct ensemble roles in one rule: a moderate core detector group, a precise rescue group, and an overriding safety veto. A rescue signal should raise the prediction *only* when the safety check passes; flat linear combinations cannot respect this asymmetric interaction between rescue and veto.
 
-Change how often the backup is the only successful route. Inspect those rescued cases alongside cases rejected by safety.
+## Generative Model & Bayes Oracle
+
+Draw independent latent bits $C_{\text{core}}, C_{\text{rescue}}, C_{\text{safe}} \sim \operatorname{Bernoulli}(0.5)$ and set $Y = (C_{\text{core}} \lor C_{\text{rescue}}) \land C_{\text{safe}}$. Each condition is observed by `rep` $= 3$ independent calibrated detectors with accuracies $(0.78,\, 0.90,\, 0.90)$ respectively.
+
+| Model columns | Role in the ensemble pool |
+| --- | --- |
+| `core0` … `core2` | Detectors for the core condition ($78\%$ accuracy). |
+| `rescue0` … `rescue2` | Backup rescue detectors ($90\%$ accuracy). |
+| `safe0` … `safe2` | Safety veto detectors ($90\%$ accuracy). |
+
+!!! info "Decisive instance definition"
+    Positive instance rescued solely by the backup condition ($C_{\text{core}} = 0,\; C_{\text{rescue}} = 1,\; C_{\text{safe}} = 1$).
+
+**Bayes-optimal fusion rule**
+
+Aggregate each condition's replicate detectors via log-odds summation to obtain $\hat{p}_{\text{core}}, \hat{p}_{\text{rescue}}, \hat{p}_{\text{safe}}$, then nest the noisy-OR of core and rescue inside the safety product:
+
+$$
+q^\star(\mathbf{p}) = \Bigl(1 - (1 - \hat{p}_{\text{core}})(1 - \hat{p}_{\text{rescue}})\Bigr)\,\hat{p}_{\text{safe}}.
+$$
+
+## Diagnostic Profile
+
+<figure class="fb-figure" markdown="1">
+  <img src="../figures/compound.png" alt="Compound Gate diagnostic figure">
+  <figcaption markdown="1">**Left:** Backup rescue lifts the oracle near 1.0 only when safe, whereas unsafe core or rescue alarms are vetoed near 0. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `decisive_fraction` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+</figure>
+
+| Method | Models used | Test Brier ↓ | Excess over Oracle |
+| --- | ---: | ---: | ---: |
+| Best single (safe1) | `1 / 9` | `0.3373` | `+0.2951` |
+| Simple average | `9 / 9` | `0.3026` | `+0.2604` |
+| Top-N (Brier) | `4 / 9` | `0.2586` | `+0.2164` |
+| Caruana (Brier) | `6 / 9` | `0.2421` | `+0.1999` |
+| Stacking LR | `9 / 9` | `0.1262` | `+0.0840` |
+| Stacking GBDT | `9 / 9` | `0.0726` | `+0.0304` |
+| Bayes oracle | `9 / 9` | `0.0422` | — |
+
+## Controlled Interventions
+
+Vary `decisive_fraction` to control how often the rescue branch is decisive during fitting, while checking separately whether unsafe rescued cases are properly vetoed.
 
 ```python
-from fusionbench import generate_dataset
+from fusionbench import evaluate_dataset, generate_dataset
+from fusionbench.methods.averaging import SimpleAverage, TopN
+from fusionbench.methods.stacking import StackingLR
 
-bank = generate_dataset("compound", n_per_split=4_096, seed=1729)
-variant = generate_dataset("compound", n_per_split=4_096, seed=1729, decisive_fraction=0.1)
+baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
 
-# First case in the modified dataset. Rows are models and columns are classes.
-print(variant.test_preds[0].round(2))
-print("Observed class:", variant.test_y[0])
+default_bank = generate_dataset("compound", n_per_split=1_024, seed=1729)
+variant_bank = generate_dataset("compound", n_per_split=1_024, seed=1729, decisive_fraction=0.1)
+
+for label, ds in [("Default", default_bank), ("Rare rescue cases (decisive_fraction=0.1)", variant_bank)]:
+    res = evaluate_dataset(ds, baselines)
+    print(f"=== {label} ===")
+    print(res[["method", "fit_brier", "test_brier"]].to_string(index=False))
 ```
 
-## What happens on a sample of 4,096 cases?
+| Parameter | Default | Role | Effect |
+| --- | --- | --- | --- |
+| `decisive_fraction` | `None` | **Primary** | Target share of decisive instances within the eligible class, in [0, 1]. `None` preserves the natural conditional share. |
+| `acc_rescue` | `0.9` | **Primary** | Target accuracy of detectors observing the rescue condition. |
+| `acc_safe` | `0.9` | **Primary** | Target accuracy of detectors observing the safety condition. |
+| `positive_prevalence` | `None` | Secondary | Target prevalence of the positive class in [0, 1]. `None` preserves the natural prevalence under fair independent bits. |
+| `acc_core` | `0.78` | Secondary | Target accuracy of detectors observing the core condition. |
+| `rep` | `3` | Secondary | Number of independent replicate detectors assigned to each latent Boolean condition. |
 
-![A rescue helps only if the safety check passes. Provider scores and the scenario diagnostic.](figures/compound.png)
+??? note "API reference & reproducibility details"
+    - **Scenario ID:** `compound`
+    - **Default tensor shape:** `(n_per_split, 9, 2)` · primary metric `macro_f1`
+    - **Column identifiers (`model_ids`):** `core0`, `core1`, `core2`, `rescue0`, `rescue1`, `rescue2`, `safe0`, `safe1`, …, `safe2`
+    - **Taxonomy tags:** group `structured_rules` · Capability probe.
+    - **Packaged offline reference:** `load_reference_dataset("compound")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Implementation:** [fusionbench/scenarios/gates.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/gates.py)
 
-On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
-
-On the right, find the average model prediction on the horizontal axis. The vertical axis gives the positive probability from the known generation rule (the oracle). Above the diagonal, the average was too low. Darker cells contain more test cases.
-
-The sample uses the default settings and seed 1729.
-
-## How the generator works
-
-The label requires safety and at least one of a core or rescue condition. Detectors observe each of those three conditions separately.
-
-Decisive case in this generator. A positive case with rescue and safety but without the core condition.
-
-Under the default independent-bit prior, multiply the safety posterior by the noisy OR of core and rescue. Prevalence interventions reweight the Boolean patterns before posterior inference.
-
-The generator records this reference probability for every class and example in `fit_oracle` and `test_oracle`. Use it to evaluate your fusion rule after fitting.
-
-## Generator parameters
-
-Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and `seed` controls default to 50,000 rows per split and seed 0. `null` means `None` in Python.
-
-| Parameter | Default | Effect |
-| --- | --- | --- |
-| `name` | `null` | Optional name for this dataset. |
-| `positive_prevalence` | `null` | Target positive-class fraction in [0, 1]. Null preserves its natural prevalence. |
-| `decisive_fraction` | `null` | Target fraction of decisive cases within the eligible label, in [0, 1]. Null preserves the natural conditional fraction. Settings assigning positive mass to impossible cases are rejected. |
-| `acc_core` | `0.78` | Nominal accuracy of the core-condition detectors. |
-| `acc_rescue` | `0.9` | Nominal accuracy of the rescue-condition detectors. |
-| `acc_safe` | `0.9` | Nominal accuracy of the safety-condition detectors. |
-| `rep` | `3` | Number of independent detectors observing each latent Boolean condition. |
-
-## Dataset reference
-
-Scenario ID: `compound`. The default configuration has 9 models and 2 classes. The benchmark reports `macro_f1` as its primary metric. The provider columns are `core0`, `core1`, `core2`, `rescue0`, `rescue1`, `rescue2`, `safe0`, `safe1`, …, `safe2`.
-
-Standard panel `standard-v6` · group `structured_rules` · `capability_probe`.
-
-Load the fixed `reference-v1` bank offline with `load_reference_dataset("compound")`. It contains 128 fit and 128 test rows from seed 1729. See [reference provenance](../reference-provenance.md) for checksums and replay details.
-
-[Generator source](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/gates.py) · [Scenario catalog](../scenarios.md)

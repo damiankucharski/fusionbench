@@ -1,57 +1,86 @@
-# Can selection overfit even when the splits are balanced?
+# Stratified Pool
 
-Eight models report binary scores. Both splits balance labels and evidence strengths by construction. One provider can receive extra weight in the rule that generates the label.
+<div class="fb-meta-strip">
+  <span class="fb-badge fb-badge--id">stratified_pool</span>
+  <span class="fb-badge">Pool Selection</span>
+  <span class="fb-badge">8 base models · Binary (2 classes)</span>
+  <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
+</div>
 
-If the mean report is 0.50, provider 0 reports 0.85 and specialization is 0.25, the true event probability is **0.5875**. With specialization at zero the mean itself is exactly right.
+<p class="fb-lead" markdown="1">Selection overfitting on finite samples despite exact stratification by class and difficulty.</p>
 
-## Try it
+Demonstrates that adaptive fusion methods can lose to simple averaging even when fitting and test splits are identically distributed and perfectly stratified by both label and score amplitude. The true posterior interpolates between the pool mean and a single slightly stronger model (`specialization`). When that specialisation is weak, expressive searches incur selection variance that outweighs their bias reduction.
 
-Set specialization to zero and vary the fit size. Any improvement over the mean on the fitting rows then has a known explanation to check against fresh test rows.
+## Generative Model & Bayes Oracle
+
+Each instance belongs to one of two score amplitude strata $a \in \{0.15, 0.35\}$. Eight symmetric binary predictions take values $p_m \in \{0.5 - a,\; 0.5 + a\}$ across the $2^8 \times 2 = 512$ distinct configurations. Conditional on $\mathbf{p}$, the true positive probability mixes the arithmetic mean $\bar{p}$ with model 0 using weight $\alpha = \text{specialization}$:
+
+$$
+q^\star(\mathbf{p}) = (1 - \alpha)\,\bar{p} + \alpha\, p_0,
+\qquad \bar{p} = \frac{1}{8}\sum_{m=0}^{7} p_m.
+$$
+
+Both splits are stratified equally across the four `(amplitude, Y)` cells while preserving the exact population marginal.
+
+| Model columns | Role in the ensemble pool |
+| --- | --- |
+| `provider_0` | Designated model receiving extra convex weight $\alpha$ in the true posterior. |
+| `provider_1` … `provider_7` | Seven symmetric models contributing equally through the pool mean. |
+
+**Bayes-optimal fusion rule**
+
+Exact linear probability mixture over the finite support:
+
+$$
+q^\star(\mathbf{p}) = (1 - \alpha)\,\frac{1}{8}\sum_{m=0}^{7} p_m + \alpha\, p_0.
+$$
+
+## Diagnostic Profile
+
+<figure class="fb-figure" markdown="1">
+  <img src="../figures/stratified_pool.png" alt="Stratified Pool diagnostic figure">
+  <figcaption markdown="1">**Left:** Within each score amplitude stratum (a = 0.35 solid, a = 0.15 dashed), splitting by model 0 produces two clean parallel lines shifted from the pool mean. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `specialization` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+</figure>
+
+| Method | Models used | Test Brier ↓ | Excess over Oracle |
+| --- | ---: | ---: | ---: |
+| Best single (provider_0) | `1 / 8` | `0.5243` | `+0.0537` |
+| Simple average | `8 / 8` | `0.4847` | `+0.0141` |
+| Top-N (Brier) | `6 / 8` | `0.4856` | `+0.0150` |
+| Caruana (Brier) | `7 / 8` | `0.4712` | `+0.0006` |
+| Stacking LR | `8 / 8` | `0.4724` | `+0.0017` |
+| Stacking GBDT | `8 / 8` | `0.4823` | `+0.0117` |
+| Bayes oracle | `8 / 8` | `0.4706` | — |
+
+## Controlled Interventions
+
+Sweep `specialization` from `0.0` (exact null where simple averaging is Bayes-optimal) to `1.0` to trace the crossover point at which learned weighting or structural search justifies its estimation variance.
 
 ```python
-from fusionbench import generate_dataset
+from fusionbench import evaluate_dataset, generate_dataset
+from fusionbench.methods.averaging import SimpleAverage, TopN
+from fusionbench.methods.stacking import StackingLR
 
-bank = generate_dataset("stratified_pool", n_per_split=4_096, seed=1729)
-variant = generate_dataset("stratified_pool", n_per_split=4_096, seed=1729, specialization=0.0)
+baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
 
-# First case in the modified dataset. Rows are models and columns are classes.
-print(variant.test_preds[0].round(2))
-print("Observed class:", variant.test_y[0])
+default_bank = generate_dataset("stratified_pool", n_per_split=1_024, seed=1729)
+variant_bank = generate_dataset("stratified_pool", n_per_split=1_024, seed=1729, specialization=0.0)
+
+for label, ds in [("Default", default_bank), ("Symmetric null (specialization=0.0)", variant_bank)]:
+    res = evaluate_dataset(ds, baselines)
+    print(f"=== {label} ===")
+    print(res[["method", "fit_brier", "test_brier"]].to_string(index=False))
 ```
 
-## What happens on a sample of 4,096 cases?
+| Parameter | Default | Role | Effect |
+| --- | --- | --- | --- |
+| `specialization` | `0.25` | **Primary** | Convex weight in [0, 1] placed on model 0 relative to the arithmetic mean of the pool. |
 
-![Can selection overfit even when the splits are balanced?. Provider scores and the scenario diagnostic.](figures/stratified_pool.png)
+??? note "API reference & reproducibility details"
+    - **Scenario ID:** `stratified_pool`
+    - **Default tensor shape:** `(n_per_split, 8, 2)` · primary metric `brier`
+    - **Column identifiers (`model_ids`):** `provider_0`, `provider_1`, `provider_2`, `provider_3`, `provider_4`, `provider_5`, `provider_6`, `provider_7`
+    - **Taxonomy tags:** group `pool_selection` · Operational stress, Reference control.
+    - **Packaged offline reference:** `load_reference_dataset("stratified_pool")` (128 fit / 128 test rows, seed `1729`, archive `reference-v5` — see [Reference Provenance](../reference-provenance.md)).
+    - **Implementation:** [fusionbench/scenarios/stratified_pool.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/stratified_pool.py)
 
-On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
-
-On the right, find the average model prediction on the horizontal axis. The vertical axis gives the positive probability from the known generation rule (the oracle). Above the diagonal, the average was too low. Darker cells contain more test cases.
-
-The sample uses the default settings and seed 1729.
-
-## How the generator works
-
-Eight symmetric providers report one of two evidence strengths. Fit and test both stratify by strength and observed label. Provider 0 can contribute extra signal beyond the mean.
-
-Interpolate the mean of all eight reports with provider 0 using specialization. The generator exposes the full finite support.
-
-The generator records this reference probability for every class and example in `fit_oracle` and `test_oracle`. Use it to evaluate your fusion rule after fitting.
-
-## Generator parameters
-
-Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and `seed` controls default to 50,000 rows per split and seed 0. `null` means `None` in Python.
-
-| Parameter | Default | Effect |
-| --- | --- | --- |
-| `name` | `null` | Optional name for this dataset. |
-| `specialization` | `0.25` | Mixture weight in [0, 1] on provider 0. The remainder goes to the provider mean. |
-
-## Dataset reference
-
-Scenario ID: `stratified_pool`. The default configuration has 8 models and 2 classes. The benchmark reports `brier` as its primary metric. The provider columns are `provider_0`, `provider_1`, `provider_2`, `provider_3`, `provider_4`, `provider_5`, `provider_6`, `provider_7`.
-
-Standard panel `standard-v6` · group `pool_selection` · `operational_stress`, `reference`.
-
-Load the fixed `reference-v5` bank offline with `load_reference_dataset("stratified_pool")`. It contains 128 fit and 128 test rows from seed 1729. See [reference provenance](../reference-provenance.md) for checksums and replay details.
-
-[Generator source](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/stratified_pool.py) · [Scenario catalog](../scenarios.md)

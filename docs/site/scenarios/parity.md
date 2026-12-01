@@ -1,59 +1,81 @@
-# When disagreement is the signal
+# Parity / XOR
 
-Two hidden switches determine the label. The result is positive when exactly one switch is on. Separate detectors observe each switch.
+<div class="fb-meta-strip">
+  <span class="fb-badge fb-badge--id">parity</span>
+  <span class="fb-badge">Structured Rules</span>
+  <span class="fb-badge">4 base models · Binary (2 classes)</span>
+  <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
+</div>
 
-Knowing that the first switch is on tells you nothing about the label while the second switch is equally likely to be on or off. Knowing both switch states determines the label. Ranking detectors individually can therefore miss a useful pair.
+<p class="fb-lead" markdown="1">Non-monotone interaction $Y = C_1 \oplus C_2$ where every base model has zero marginal correlation with $Y$.</p>
 
-## Try it
+An explicit boundary case that defeats *both* linear stacking and monotone ensemble operators (`mean`, `min`, `max`, weighted averages). Because the two latent bits are balanced and independent, every individual detector has 50% marginal accuracy on the target label: individual ranking (`Top-N`) is blind, and any monotone fusion function collapses near the 0.5 prior. Only non-monotone interaction models can solve it.
 
-Reduce the accuracy of detectors for the second switch. A successful method needs information about both switches.
+## Generative Model & Bayes Oracle
+
+Draw independent bits $C_1, C_2 \sim \operatorname{Bernoulli}(0.5)$ and set $Y = C_1 \oplus C_2$ (exclusive OR). Each bit $j \in \{1, 2\}$ is observed by `rep` $= 2$ independent calibrated detectors $p_{j,i}$ (accuracy $0.92$ by default; $C_2$ can be weakened independently via `second_accuracy`).
+
+| Model columns | Role in the ensemble pool |
+| --- | --- |
+| `c0_d0`, `c0_d1` | Replicate detectors for the first latent bit $C_1$. |
+| `c1_d0`, `c1_d1` | Replicate detectors for the second latent bit $C_2$. |
+
+**Bayes-optimal fusion rule**
+
+Aggregate each bit's replicate detectors via $\hat{p}_j = \sigma\!\bigl(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{j,i})\bigr)$. The exact XOR posterior is non-monotone in both arguments:
+
+$$
+q^\star(\mathbf{p}) = \hat{p}_1(1 - \hat{p}_2) + (1 - \hat{p}_1)\hat{p}_2.
+$$
+
+## Diagnostic Profile
+
+<figure class="fb-figure" markdown="1">
+  <img src="../figures/parity.png" alt="Parity / XOR diagnostic figure">
+  <figcaption markdown="1">**Left:** The XOR saddle surface flips polarity along both axes, defeating every linear and monotone fusion operator. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `second_accuracy` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+</figure>
+
+| Method | Models used | Test Brier ↓ | Excess over Oracle |
+| --- | ---: | ---: | ---: |
+| Best single (c1_d1) | `1 / 4` | `0.8743` | `+0.7941` |
+| Simple average | `4 / 4` | `0.6523` | `+0.5721` |
+| Top-N (Brier) | `4 / 4` | `0.6523` | `+0.5721` |
+| Caruana (Brier) | `4 / 4` | `0.6563` | `+0.5761` |
+| Stacking LR | `4 / 4` | `0.5024` | `+0.4222` |
+| Stacking GBDT | `4 / 4` | `0.1128` | `+0.0326` |
+| Bayes oracle | `4 / 4` | `0.0802` | — |
+
+## Controlled Interventions
+
+Degrade `second_accuracy` toward `0.5` to verify how cleanly a non-monotone combiner tracks the exact information ceiling (at `second_accuracy=0.5`, $Y$ becomes completely unpredictable regardless of $C_1$).
 
 ```python
-from fusionbench import generate_dataset
+from fusionbench import evaluate_dataset, generate_dataset
+from fusionbench.methods.averaging import SimpleAverage, TopN
+from fusionbench.methods.stacking import StackingLR
 
-bank = generate_dataset("parity", n_per_split=4_096, seed=1729)
-variant = generate_dataset("parity", n_per_split=4_096, seed=1729, second_accuracy=0.55)
+baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
 
-# First case in the modified dataset. Rows are models and columns are classes.
-print(variant.test_preds[0].round(2))
-print("Observed class:", variant.test_y[0])
+default_bank = generate_dataset("parity", n_per_split=1_024, seed=1729)
+variant_bank = generate_dataset("parity", n_per_split=1_024, seed=1729, second_accuracy=0.55)
+
+for label, ds in [("Default", default_bank), ("Weak second bit (second_accuracy=0.55)", variant_bank)]:
+    res = evaluate_dataset(ds, baselines)
+    print(f"=== {label} ===")
+    print(res[["method", "fit_brier", "test_brier"]].to_string(index=False))
 ```
 
-## What happens on a sample of 4,096 cases?
+| Parameter | Default | Role | Effect |
+| --- | --- | --- | --- |
+| `second_accuracy` | `None` | **Primary** | Target accuracy of detectors for the second XOR bit in [0.5, 1). `None` matches `accuracy`. |
+| `accuracy` | `0.92` | **Primary** | Target classification accuracy of each base detector on the binary condition it observes. |
+| `rep` | `2` | Secondary | Number of independent replicate detectors assigned to each latent Boolean condition. |
 
-![When disagreement is the signal. Provider scores and the scenario diagnostic.](figures/parity.png)
+??? note "API reference & reproducibility details"
+    - **Scenario ID:** `parity`
+    - **Default tensor shape:** `(n_per_split, 4, 2)` · primary metric `macro_f1`
+    - **Column identifiers (`model_ids`):** `c0_d0`, `c0_d1`, `c1_d0`, `c1_d1`
+    - **Taxonomy tags:** group `structured_rules` · Capability probe.
+    - **Packaged offline reference:** `load_reference_dataset("parity")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Implementation:** [fusionbench/scenarios/gates.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/gates.py)
 
-On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
-
-On the right, find the average model prediction on the horizontal axis. The vertical axis gives the positive probability from the known generation rule (the oracle). Above the diagonal, the average was too low. Darker cells contain more test cases.
-
-The sample uses the default settings and seed 1729.
-
-## How the generator works
-
-A balanced pair of latent bits determines the label by XOR. Detectors report each bit separately. With balanced bits, a detector of either bit alone has no marginal label information.
-
-For bit posteriors a and b, evaluate a(1 − b) + (1 − a)b.
-
-The generator records this reference probability for every class and example in `fit_oracle` and `test_oracle`. Use it to evaluate your fusion rule after fitting.
-
-## Generator parameters
-
-Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and `seed` controls default to 50,000 rows per split and seed 0. `null` means `None` in Python.
-
-| Parameter | Default | Effect |
-| --- | --- | --- |
-| `name` | `null` | Optional name for this dataset. |
-| `accuracy` | `0.92` | Probability that an individual detector correctly identifies the binary condition it observes. Finite samples will vary. |
-| `rep` | `2` | Number of independent detectors observing each latent Boolean condition. |
-| `second_accuracy` | `null` | Nominal accuracy of detectors for the second XOR operand. Null uses the same accuracy as the first. Explicit values lie in [0.5, 1). |
-
-## Dataset reference
-
-Scenario ID: `parity`. The default configuration has 4 models and 2 classes. The benchmark reports `macro_f1` as its primary metric. The provider columns are `c0_d0`, `c0_d1`, `c1_d0`, `c1_d1`.
-
-Standard panel `standard-v6` · group `structured_rules` · `capability_probe`.
-
-Load the fixed `reference-v1` bank offline with `load_reference_dataset("parity")`. It contains 128 fit and 128 test rows from seed 1729. See [reference provenance](../reference-provenance.md) for checksums and replay details.
-
-[Generator source](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/gates.py) · [Scenario catalog](../scenarios.md)

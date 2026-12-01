@@ -1,63 +1,88 @@
-# Group and score scenarios
+# Taxonomy & Scoring
 
-The `mechanisms-v1` taxonomy assigns the 30 `standard-v6` generators to seven disjoint mechanism groups. Each group appears in the [catalog](scenarios.md). A separate set of purpose tags can overlap. Choose the score that answers the scientific question before examining method results.
+Aggregating 34 heterogeneous scenarios into a single unweighted average can hide sharp trade-offs — for instance, a method that gains on structured nonlinear rules while regressing on correlated linear pools or distribution shifts. FusionBench therefore organizes its 34 standard scenarios into a structured **mechanism taxonomy** and supports explicit, reproducible weighting profiles.
 
-| Summary | What receives equal weight? |
-| --- | --- |
-| Standard macro | All 30 scenario means. This preserves comparisons with the same standard panel. |
-| One mechanism | Members of that group. For example, `context_routing` covers `gated_experts`, `rare_specialist` and `selective_fallback`. |
-| Equal-group macro | Each of the seven groups. Within each group its members share the weight equally. |
-| Purpose tag | All scenarios carrying the selected tag. `capability_probe` tests access to a planted rule, `operational_stress` captures a recognizable practical difficulty, and `reference` selects comparison cases. |
+## Disjoint Mechanism Families and Purpose Tags
 
-A purpose filter takes the union of the requested tags. A scenario with both tags appears once. Supplying both a group filter and a purpose filter takes their intersection.
+Every standard scenario belongs to exactly one of **seven disjoint mechanism families**, and carries one or more overlapping **purpose tags**:
 
-## Choose explicit priorities
+| Mechanism family (ID) | Count | What it tests |
+| --- | ---: | --- |
+| Evidence & Calibration (`evidence_calibration`) | 4 | Log-odds aggregation, temperature recalibration, and operating point asymmetry under independent errors. |
+| Pool Selection (`pool_selection`) | 4 | Sparsity, noise rejection, and selection overfitting on finite samples. |
+| Error Dependence (`error_dependence`) | 6 | Correlated error blocs, negative suppression weights, polarity faults, class confusions, and difficulty linked correlation. |
+| Structured Rules (`structured_rules`) | 9 | Nonlinear Boolean gates, DNF pathways, non-monotone XOR, and cutoff switches. |
+| Context Routing (`context_routing`) | 4 | Conditional mixture of experts gating, rare regional specialists, selective fallback, and multiclass class specialists. |
+| Transfer & Shift (`transfer_shift`) | 4 | Reversing shortcuts, cloned majorities, combined deployment shifts, and pure label prior shift. |
+| Grouped Sampling (`grouped_sampling`) | 3 | Rare events grouped by scene, shared scene blocs, and scene specialists. |
+
+Purpose tags cut across families to match common scientific questions:
+
+- **`capability_probe`** — isolates whether a fusion architecture can express and discover a planted interaction rule.
+- **`operational_stress`** — models practical deployment pathologies (correlated blocs, shortcuts, rare specialists, grouped scenes).
+- **`reference`** — stationary calibration and independent committee controls.
+
+## Constructing Explicit Weighting Profiles
+
+Declare your scoring profile *before* inspecting test results. `scenario_weights` returns a normalised dictionary mapping scenario IDs to nonnegative weights summing to 1:
 
 ```python
 from fusionbench.taxonomy import (
-    APPLICATION_PROFILES, MECHANISM_GROUPS, scenario_weights,
+    APPLICATION_PROFILES,
+    MECHANISM_GROUPS,
+    scenario_weights,
 )
 
+# 1. Equal weight across all 34 standard scenarios (default macro score)
 standard = scenario_weights()
+
+# 2. Restrict to a single mechanism family or purpose tag
 rules = scenario_weights(groups="structured_rules")
 stress = scenario_weights(purposes="operational_stress")
-equal_groups = scenario_weights(group_weights=dict.fromkeys(MECHANISM_GROUPS, 1))
+
+# 3. Equal weight across all 7 mechanism families (rather than per scenario)
+equal_families = scenario_weights(group_weights=dict.fromkeys(MECHANISM_GROUPS, 1.0))
+
+# 4. Predefined application priority profiles
 multi_site = scenario_weights(group_weights=APPLICATION_PROFILES["multi_site"])
-
-assert len(standard) == 30 and len(rules) == 9 and len(multi_site) == 9
-print(multi_site)
+rule_design = scenario_weights(group_weights=APPLICATION_PROFILES["rule_design"])
 ```
 
-The illustrative `multi_site` profile assigns 50% to transfer shift, 30% to grouped sampling and 20% to context routing. `rule_design` assigns 75% to structured rules and 25% to context routing. These shares describe evaluator priorities. Estimating the prevalence of each mechanism in an application requires measurements from that application.
+The predefined `multi_site` profile places 50% weight on `transfer_shift`, 30% on `grouped_sampling`, and 20% on `context_routing`; `rule_design` places 75% on `structured_rules` and 25% on `context_routing`. These reflect explicit evaluator priorities; estimating actual mechanism prevalence in a target domain remains an empirical question.
 
-## Aggregate an evaluation
+## Aggregating Results Across Seeds
 
-First average the chosen metric across seeds within each scenario for each method. Then pass those means and a named weight mapping to `weighted_score`. All methods should use identical banks and the same profile. Missing scores on a positively weighted scenario raise an error.
-
-```python
-from fusionbench import evaluate_dataset, load_reference_dataset
-from fusionbench.methods.averaging import SimpleAverage
-from fusionbench.taxonomy import scenario_weights, weighted_score
-
-weights = scenario_weights(groups="context_routing")
-means = {}
-for scenario in weights:
-    scores = evaluate_dataset(load_reference_dataset(scenario), [SimpleAverage()])
-    means[scenario] = scores.set_index("method").at["simple_average", "test_brier"]
-print(weighted_score(means, weights))
-```
-
-The example uses one fixed bank per scenario. Fresh data seeds give a basis for reporting uncertainty in scenario means. The checkout example `python examples/compare_groups.py` reports the three ordinary reference methods on the full panel and three narrower profiles. Save the taxonomy version, membership, weights and per-scenario scores with a published aggregate.
-
-For generated data, the public suite runner can combine repeated draws before summarizing the selected panel and its mechanism groups.
+Given scenario means $\bar{L}_s$ averaged over fresh seeds and a weight map $w_s$ ($\sum_s w_s = 1$), `weighted_score` computes $\sum_s w_s \bar{L}_s$ and raises an error if any positively weighted scenario is missing or non-finite:
 
 ```python
 import pandas as pd
 from fusionbench import run_suite, summarize_suite
+from fusionbench.taxonomy import scenario_weights, weighted_score
 
+# Run repeated paired draws over a selected family
 rows = pd.concat(
-    [run_suite(["correlated", "deadweight"], n_per_split=128, seed=seed) for seed in (17, 18)],
+    [
+        run_suite(
+            ["gated_experts", "rare_specialist", "selective_fallback", "class_specialist"],
+            n_per_split=512,
+            seed=seed,
+        )
+        for seed in range(10, 15)
+    ],
     ignore_index=True,
 )
-print(summarize_suite(rows))
+summary = summarize_suite(rows)
+print(summary)
+
+# Compute an explicit weighted score for one method
+weights = scenario_weights(groups="context_routing")
+per_scenario = (
+    rows.loc[rows["method"] == "stacking_lr"]
+    .groupby("scenario")["test_brier"]
+    .mean()
+    .to_dict()
+)
+print("Weighted context routing Brier:", round(weighted_score(per_scenario, weights), 5))
 ```
+
+Always publish individual scenario and family scores alongside any weighted aggregate, together with the exact weight dictionary, sample sizes, and data seeds.

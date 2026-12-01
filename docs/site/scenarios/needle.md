@@ -1,59 +1,81 @@
-# Finding three useful models among a hundred
+# Needle in a Haystack
 
-Only three of the hundred models at the default settings see anything related to the label. With a small fitting set, some of the other 97 can still look good by chance.
+<div class="fb-meta-strip">
+  <span class="fb-badge fb-badge--id">needle</span>
+  <span class="fb-badge">Pool Selection</span>
+  <span class="fb-badge">100 base models · Binary (2 classes)</span>
+  <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
+</div>
 
-If you rank the models using 50 labeled cases, you give 97 irrelevant models a chance to land near the top. A good fit score alone tells you little about whether you found one of the three useful ones. The provider names reveal the roles for inspection, so keep names out of model selection when testing discovery.
+<p class="fb-lead" markdown="1">Three informative classifiers buried inside 97 noise distractors.</p>
 
-## Try it
+Stresses pool selection in wide candidate sets and exposes selection overfitting. Only 3 of 100 base models observe the label; the remaining 97 emit random noise. On small fitting sets, unregularised or dense combiners fit spurious weights to dozens of noise columns, inflating variance and inference cost, whereas parsimonious selectors must recover the sparse three-model support without overfitting.
 
-Keep three useful models and vary the number of distractors or the number of labeled fitting cases. Record test performance and which models were selected.
+## Generative Model & Bayes Oracle
+
+Identical generative law to `deadweight`, scaled to a wide pool with $K_{\text{good}} = 3$ calibrated detectors ($\text{accuracy} = 0.80$) and $K_{\text{bad}} = 97$ noise models independent of $Y$, where $p_m = \sigma(\varepsilon_m)$ with $\varepsilon_m \sim \mathcal{N}(0, 0.3^2)$.
+
+| Model columns | Role in the ensemble pool |
+| --- | --- |
+| `good0` … `good2` | Three conditionally independent calibrated models ($80\%$ accuracy). |
+| `bad0` … `bad96` | Ninety-seven noise distractors independent of $Y$. |
+
+**Bayes-optimal fusion rule**
+
+Sum of log-odds restricted to the three informative models:
+
+$$
+q^\star(\mathbf{p}) = \sigma\!\left(\sum_{m=1}^{3} \operatorname{logit}(p_m)\right).
+$$
+
+## Diagnostic Profile
+
+<figure class="fb-figure" markdown="1">
+  <img src="../figures/needle.png" alt="Needle in a Haystack diagnostic figure">
+  <figcaption markdown="1">**Left:** Each point is one base model (fit vs. test Brier loss); informative models separate cleanly from the noise cloud. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `n_bad` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+</figure>
+
+| Method | Models used | Test Brier ↓ | Excess over Oracle |
+| --- | ---: | ---: | ---: |
+| Best single (good1) | `1 / 100` | `0.2794` | `+0.1707` |
+| Simple average | `100 / 100` | `0.4877` | `+0.3790` |
+| Top-N (Brier) | `3 / 100` | `0.1984` | `+0.0898` |
+| Caruana (Brier) | `3 / 100` | `0.1992` | `+0.0905` |
+| Stacking LR | `100 / 100` | `0.1669` | `+0.0582` |
+| Stacking GBDT | `100 / 100` | `0.1299` | `+0.0213` |
+| Bayes oracle | `100 / 100` | `0.1087` | — |
+
+## Controlled Interventions
+
+Fix `n_good=3` and vary either `n_bad` (pool width) or `n_per_split` (fitting sample size) to quantify the regime where dense stacking starts overfitting distractors. Always ignore model IDs during fitting.
 
 ```python
-from fusionbench import generate_dataset
+from fusionbench import evaluate_dataset, generate_dataset
+from fusionbench.methods.averaging import SimpleAverage, TopN
+from fusionbench.methods.stacking import StackingLR
 
-bank = generate_dataset("needle", n_per_split=4_096, seed=1729)
-variant = generate_dataset("needle", n_per_split=4_096, seed=1729, n_bad=7)
+baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
 
-# First case in the modified dataset. Rows are models and columns are classes.
-print(variant.test_preds[0].round(2))
-print("Observed class:", variant.test_y[0])
+default_bank = generate_dataset("needle", n_per_split=1_024, seed=1729)
+variant_bank = generate_dataset("needle", n_per_split=1_024, seed=1729, n_bad=7)
+
+for label, ds in [("Default", default_bank), ("Compact pool of 10 models (n_bad=7)", variant_bank)]:
+    res = evaluate_dataset(ds, baselines)
+    print(f"=== {label} ===")
+    print(res[["method", "fit_brier", "test_brier"]].to_string(index=False))
 ```
 
-## What happens on a sample of 4,096 cases?
+| Parameter | Default | Role | Effect |
+| --- | --- | --- | --- |
+| `n_bad` | `97` | **Primary** | Number of uninformative noise models concentrated near 0.5. |
+| `n_good` | `3` | **Primary** | Number of informative base models observing the target label. |
+| `accuracy` | `0.8` | Secondary | Target classification accuracy of each base detector on the binary condition it observes. |
 
-![Finding three useful models among a hundred. Provider scores and the scenario diagnostic.](figures/needle.png)
+??? note "API reference & reproducibility details"
+    - **Scenario ID:** `needle`
+    - **Default tensor shape:** `(n_per_split, 100, 2)` · primary metric `macro_f1`
+    - **Column identifiers (`model_ids`):** `good0`, `good1`, `good2`, `bad0`, `bad1`, `bad2`, `bad3`, `bad4`, …, `bad96`
+    - **Taxonomy tags:** group `pool_selection` · Operational stress.
+    - **Packaged offline reference:** `load_reference_dataset("needle")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Implementation:** [fusionbench/scenarios/committee.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/committee.py)
 
-On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
-
-On the right, find the average model prediction on the horizontal axis. The vertical axis gives the positive probability from the known generation rule (the oracle). Above the diagonal, the average was too low. Darker cells contain more test cases.
-
-The sample uses the default settings and seed 1729.
-
-## How the generator works
-
-The deadweight generator with a much wider pool. Under defaults only 3 of 100 providers observe the label.
-
-Sum the log odds of the three informative providers at defaults. The same rule applies when their number is changed.
-
-The generator records this reference probability for every class and example in `fit_oracle` and `test_oracle`. Use it to evaluate your fusion rule after fitting.
-
-## Generator parameters
-
-Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and `seed` controls default to 50,000 rows per split and seed 0. `null` means `None` in Python.
-
-| Parameter | Default | Effect |
-| --- | --- | --- |
-| `name` | `null` | Optional name for this dataset. |
-| `n_good` | `3` | Number of label-informative providers. |
-| `n_bad` | `97` | Number of label-independent providers near 0.5. |
-| `accuracy` | `0.8` | Probability that an individual detector correctly identifies the binary condition it observes. Finite samples will vary. |
-
-## Dataset reference
-
-Scenario ID: `needle`. The default configuration has 100 models and 2 classes. The benchmark reports `macro_f1` as its primary metric. The provider columns are `good0`, `good1`, `good2`, `bad0`, `bad1`, `bad2`, `bad3`, `bad4`, …, `bad96`.
-
-Standard panel `standard-v6` · group `pool_selection` · `operational_stress`.
-
-Load the fixed `reference-v1` bank offline with `load_reference_dataset("needle")`. It contains 128 fit and 128 test rows from seed 1729. See [reference provenance](../reference-provenance.md) for checksums and replay details.
-
-[Generator source](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/committee.py) · [Scenario catalog](../scenarios.md)

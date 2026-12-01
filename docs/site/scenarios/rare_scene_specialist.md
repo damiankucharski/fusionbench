@@ -1,66 +1,85 @@
-# A specialist that shines on a few whole scenes
+# Rare Scene Specialist
 
-One of eight models gives the true event probability on its specialist scenes. Which scenes activate it is hidden from the fusion method.
+<div class="fb-meta-strip">
+  <span class="fb-badge fb-badge--id">rare_scene_specialist</span>
+  <span class="fb-badge">Grouped Sampling</span>
+  <span class="fb-badge">8 base models · Binary (2 classes)</span>
+  <span class="fb-badge fb-badge--muted">Latent diagnostic only</span>
+</div>
 
-At the default activation rate of 20%, a small fitting set may contain only a handful of specialist scenes. Eight patches from one such scene show the advantage repeatedly, but only in one setting.
+<p class="fb-lead" markdown="1">Grouped rare event control where one model is exact on 20% of scenes and equal to peers elsewhere.</p>
 
-## Try it
+Isolates specialisation at the scene level without confounding from heterogeneity or error correlation across models. All eight models have identical marginal noise scales and independent residuals (`common_error_share=0.0`), except that one hidden model (`provider_3`) outputs the exact latent event probability on a random 20% of scenes. Because active scenes are rare and unlabeled, small fitting sets contain only a handful of specialist scenes, making it hard to identify and weight the specialist reliably.
 
-Vary the number of independent fitting scenes and the specialist rate. Check whether a gain survives on fresh scenes.
+## Generative Model & Bayes Oracle
+
+Specialisation of `grouped_rare_event` with `heterogeneity=0.0`, `common_error_share=0.0`, `specialist_strength=1.0`, and `specialist_rate=0.20`. On active scenes, the logit of model 3 (`provider_3`) equals the exact generating logit $1.8\,\xi_i$; on all other scenes, all eight models are identically distributed.
+
+| Model columns | Role in the ensemble pool |
+| --- | --- |
+| `provider_3` | Specialist emitting exact latent probabilities on $20\%$ of scenes; matches peers elsewhere. |
+| `provider_0..2`, `provider_4..7` | Seven homogeneous independent base models. |
+
+**Bayes-optimal fusion rule**
+
+No closed-form posterior conditioned on the predicted probabilities is stored in `Dataset` because membership
+in active scenes is private. Evaluate on held-out independent scenes and inspect performance stratified by
+`specialist_region`.
+
+## Diagnostic Profile
+
+<figure class="fb-figure" markdown="1">
+  <img src="../figures/rare_scene_specialist.png" alt="Rare Scene Specialist diagnostic figure">
+  <figcaption markdown="1">**Left:** Shaded bands mark whole scenes where the hidden specialist activates; errors fluctuate sharply across scenes rather than rows. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, and gradient-boosted stacking. **Right:** Sweeping `specialist_rate` shows how the reference baselines respond across controlled parameter values. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+</figure>
+
+| Method | Models used | Fit Brier ↓ | Test Brier ↓ |
+| --- | ---: | ---: | ---: |
+| Best single (provider_7) | `1 / 8` | `0.1450` | `0.1756` |
+| Simple average | `8 / 8` | `0.1230` | `0.1422` |
+| Top-N (Brier) | `8 / 8` | `0.1230` | `0.1422` |
+| Caruana (Brier) | `7 / 8` | `0.1218` | `0.1392` |
+| Stacking LR | `8 / 8` | `0.1031` | `0.1342` |
+| Stacking GBDT | `8 / 8` | `0.0803` | `0.1310` |
+
+## Controlled Interventions
+
+Reduce `specialist_rate` (for example, to `0.05`) or increase `scene_size` to test whether a fusion method still detects and preserves the specialist when only one or two active scenes appear during fitting.
 
 ```python
-from fusionbench import generate_dataset
+from fusionbench import evaluate_dataset, generate_dataset
+from fusionbench.methods.averaging import SimpleAverage, TopN
+from fusionbench.methods.stacking import StackingLR
 
-bank = generate_dataset("rare_scene_specialist", n_per_split=4_096, seed=1729)
-variant = generate_dataset("rare_scene_specialist", n_per_split=4_096, seed=1729, specialist_rate=0.05)
+baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
 
-# First case in the modified dataset. Rows are models and columns are classes.
-print(variant.test_preds[0].round(2))
-print("Observed class:", variant.test_y[0])
+default_bank = generate_dataset("rare_scene_specialist", n_per_split=1_024, seed=1729)
+variant_bank = generate_dataset("rare_scene_specialist", n_per_split=1_024, seed=1729, specialist_rate=0.05)
+
+for label, ds in [("Default", default_bank), ("Very rare specialist scenes (5%)", variant_bank)]:
+    res = evaluate_dataset(ds, baselines)
+    print(f"=== {label} ===")
+    print(res[["method", "fit_brier", "test_brier"]].to_string(index=False))
 ```
 
-## What happens on a sample of 4,096 cases?
+| Parameter | Default | Role | Effect |
+| --- | --- | --- | --- |
+| `specialist_rate` | `0.2` | **Primary** | Probability in [0, 1] that an entire scene activates the specialist. |
+| `specialist_strength` | `1.0` | **Primary** | Interpolation weight in [0, 1] pulling the logit of the specialist toward the true latent logit on active scenes. |
+| `scene_size` | `8` | **Primary** | Number of correlated instances drawn per independent scene (positive integer). |
+| `event_offset` | `2.0` | Secondary | Constant subtracted from the latent logit signal; larger values reduce positive prevalence. |
+| `heterogeneity` | `0.0` | Secondary | Spread in [0, 1] of residual noise scales across the eight base models (0.0 gives equal scales). |
+| `common_error_share` | `0.0` | Secondary | Fraction in [0, 1] of residual variance shared across models in the correlated bloc. |
+| `scene_error_share` | `0.85` | Secondary | Fraction in [0, 1] of residual variance persisted across all instances belonging to the same scene. |
+| `bloc_size` | `8` | Secondary | Number of base models (0 to 8) sharing the common residual component. |
+| `provider_order_seed` | `None` | Secondary | Optional nonnegative seed permuting output columns identically across splits. |
+| `provider_signal_slope` | `1.3` | Secondary | Positive scaling factor on the latent signal entering ordinary base model logits. |
 
-![A specialist that shines on a few whole scenes. Provider scores and the scenario diagnostic.](figures/rare_scene_specialist.png)
+??? note "API reference & reproducibility details"
+    - **Scenario ID:** `rare_scene_specialist`
+    - **Default tensor shape:** `(n_per_split, 8, 2)` · primary metric `brier`
+    - **Column identifiers (`model_ids`):** `provider_0`, `provider_1`, `provider_2`, `provider_3`, `provider_4`, `provider_5`, `provider_6`, `provider_7`
+    - **Taxonomy tags:** group `grouped_sampling` · Operational stress.
+    - **Packaged offline reference:** `load_reference_dataset("rare_scene_specialist")` (128 fit / 128 test rows, seed `1729`, archive `reference-v6` — see [Reference Provenance](../reference-provenance.md)).
+    - **Implementation:** [fusionbench/scenarios/grouped_rare_event.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/grouped_rare_event.py)
 
-On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
-
-On the right, each scene is counted once. The first bar counts scenes with few or no positive cases. Bars farther right identify scenes where the event is more common.
-
-The sample uses the default settings and seed 1729.
-
-## How the generator works
-
-A grouped rare-event control with equal residual scales and no common residual across providers at defaults. One designated provider reports the exact latent event probability on a minority of scenes.
-
-No report-conditioned oracle is exposed in Dataset. The specialist’s exact latent event probability applies only on its active scenes, and the active region is private.
-
-The dataset stores `None` in `fit_oracle` and `test_oracle`. Use the held-out labels to score your method.
-
-## Generator parameters
-
-Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and `seed` controls default to 50,000 rows per split and seed 0. `null` means `None` in Python.
-
-| Parameter | Default | Effect |
-| --- | --- | --- |
-| `name` | `null` | Optional name for this dataset. |
-| `scene_size` | `8` | Rows per scene, a positive integer. The final scene can be incomplete. |
-| `event_offset` | `2.0` | Finite shift subtracted from the latent signal. Larger values make positive events rarer. |
-| `heterogeneity` | `0.0` | Spread in [0, 1] of residual noise scales across providers. Zero gives equal scales. |
-| `common_error_share` | `0.0` | Fraction in [0, 1] of residual variance shared among providers in the bloc. |
-| `specialist_strength` | `1.0` | Interpolation weight in [0, 1] toward the true event logit on specialist scenes. |
-| `specialist_rate` | `0.2` | Probability in [0, 1] that a scene activates the specialist. |
-| `scene_error_share` | `0.85` | Fraction in [0, 1] of residual variance shared by rows in the same scene. |
-| `bloc_size` | `8` | Number of providers at the start of the latent provider order sharing the common error, from zero to eight. |
-| `provider_order_seed` | `null` | Nonnegative seed that permutes provider columns. Null preserves their original order. |
-| `provider_signal_slope` | `1.3` | Positive finite scale for the signal in the ordinary provider logits. |
-
-## Dataset reference
-
-Scenario ID: `rare_scene_specialist`. The default configuration has 8 models and 2 classes. The benchmark reports `brier` as its primary metric. The provider columns are `provider_0`, `provider_1`, `provider_2`, `provider_3`, `provider_4`, `provider_5`, `provider_6`, `provider_7`.
-
-Standard panel `standard-v6` · group `grouped_sampling` · `operational_stress`.
-
-Load the fixed `reference-v6` bank offline with `load_reference_dataset("rare_scene_specialist")`. It contains 128 fit and 128 test rows from seed 1729. See [reference provenance](../reference-provenance.md) for checksums and replay details.
-
-[Generator source](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/grouped_rare_event.py) · [Scenario catalog](../scenarios.md)

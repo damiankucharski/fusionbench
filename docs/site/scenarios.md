@@ -1,90 +1,108 @@
-# Scenario catalog
+# Scenario Catalog & Landscape
 
-The `standard-v6` panel fixes 30 scenario IDs. The taxonomy assigns each ID to one primary mechanism based on the generator. A single scenario can contain more than one difficulty. For instance, `rare_shortcut_noise` contains both regional expertise and a shortcut whose usefulness can change between splits. The intervention column below gives an example of something you can vary. To inspect predefined settings for any standard ID, use `fusionbench.profiles.list_profiles(id)`. [Weighting the groups](scoring.md)
+FusionBench comprises **34 standard scenarios** partitioned into **seven disjoint mechanism families**, complemented by **two configurable multiclass confusion generators**. Every standard scenario ships with both a deterministic generator (with tunable intervention parameters) and a small packaged offline reference bank for implementation checks. See [Notation & Conventions](methodology.md#notation-conventions) for the shared mathematical symbols used across scenario cards.
 
-Each scenario links to a dataset card with its sampling law, recommended comparison, oracle scope, fixed-bank availability, and generator options. The figures use a fixed generated draw and the same class-summed Brier convention across cards. Use the fitted bank to choose fusion rules and the held-out bank to evaluate them. Oracle arrays and latent diagnostic fields are for analyzing outcomes. [How to generate and store banks](datasets.md)
+## Benchmark Landscape at a Glance
 
-## Evidence and calibration
+The figure below summarises held-out Brier loss across all 34 standard scenarios for five reference baselines — **Simple average**, **Top-N (Brier)**, **Caruana (Brier)**, **Stacking LR**, and **Stacking GBDT** — alongside the exact **Bayes oracle** wherever a closed-form conditional posterior is defined.
 
-Group ID: `evidence_calibration`.
+<figure class="fb-figure" markdown="1">
+  <img src="../assets/benchmark_landscape.png" alt="FusionBench 34-scenario baseline landscape">
+  <figcaption markdown="1">Held-out Brier loss summed across classes (lower is better) across all 34 standard scenarios grouped by mechanism family (1,024 fit / 1,024 test instances, seed 1729). Wide horizontal spreads between baselines and the Bayes oracle mark scenarios with substantial fusion headroom, nonlinear structure, or deployment shift.</figcaption>
+</figure>
 
-| Scenario | What the method sees | Example intervention |
-| --- | --- | --- |
-| [When independent models agree](scenarios/committee.md) (`committee`) | Binary providers offering independent evidence conditional on the label. | Reduce each provider's accuracy or the number of providers. |
-| [Right class, wrong confidence](scenarios/miscalibration.md) (`miscalibration`) | Providers report probabilities with different log-odds scales. | Change the scale range while preserving the binary decisions. |
-| [Combining independent clues about several classes](scenarios/multiclass_committee.md) (`multiclass_committee`) | Multiclass providers with independent logit noise and evidence for the correct class. | Change the number of classes or the strength of that evidence. |
+---
 
-## Pool selection
+## Evidence & Calibration
 
-Group ID: `pool_selection`.
+Tests probability aggregation and confidence recalibration under conditionally independent base models.
 
-| Scenario | What the method sees | Example intervention |
-| --- | --- | --- |
-| [When some models know nothing](scenarios/deadweight.md) (`deadweight`) | Informative providers mixed with irrelevant reports near 0.5. | Increase the number of irrelevant providers. |
-| [Finding three useful models among a hundred](scenarios/needle.md) (`needle`) | A small informative subset inside a large pool. | Reduce the pool while keeping the number of informative providers fixed. |
-| [Finding apparent improvements by chance](scenarios/redundant_pool.md) (`redundant_pool`) | Many candidate reports can look useful by chance alongside an informative source. | Increase the search space or enable a genuinely informative candidate. |
-| [Can selection overfit even when the splits are balanced?](scenarios/stratified_pool.md) (`stratified_pool`) | Fit and test both balance class labels and evidence strength. The true event probability combines the provider mean with one provider. | Vary specialization or available fit examples to study selection under sampling uncertainty. |
+| Scenario | ID | Pool | Oracle | Core mechanism & primary intervention |
+| --- | --- | --- | --- | --- |
+| [Independent Committee](scenarios/committee.md) | `committee` | 10 binary | Exact | Independent calibrated models where summing log-odds outperforms averaging probabilities (`k`, `accuracy`). |
+| [Logit Miscalibration](scenarios/miscalibration.md) | `miscalibration` | 6 binary | Exact | Heterogeneous log-odds temperature distortions preserving binary argmax (`temperature_range`). |
+| [Multiclass Committee](scenarios/multiclass_committee.md) | `multiclass_committee` | 8 × 5-class | Exact | Symmetric multiclass independent evidence favouring multiplicative pooling in log space (`k`, `n_classes`). |
+| [Threshold Asymmetry](scenarios/threshold_asymmetry.md) | `threshold_asymmetry` | 6 binary | Exact | Equal skill imbalanced detectors operating at shifted precision and recall points (`bias_spread`, `bias_shift`). |
 
-## Dependence between errors
+## Pool Selection
 
-Group ID: `error_dependence`.
+Tests sparsity, distractor rejection, and resistance to selection overfitting on finite fitting sets.
 
-| Scenario | What the method sees | Example intervention |
-| --- | --- | --- |
-| [When eight opinions repeat the same error](scenarios/correlated.md) (`correlated`) | One block shares errors while other providers contribute independent evidence. | Increase `corr` while holding marginal provider accuracy fixed. |
-| [How much can another strong model add?](scenarios/saturated.md) (`saturated`) | Strong multiclass providers with little independent evidence. | Vary their shared noise. |
-| [Why a useful model can deserve a negative weight](scenarios/calibrated_suppressor.md) (`calibrated_suppressor`) | Two calibrated sources of unequal strength. A weak source's joint coefficient can become negative as their positive correlation rises. | Compare `corr=0.0` with `corr=0.85`. |
-| [When a confident sensor points the wrong way](scenarios/polarity_fault.md) (`polarity_fault`) | One sensor sometimes reverses its evidence; six others share noise. | Vary the probability of a sign reversal. |
-| [When models confuse classes 3 and 8](scenarios/similar_classes_38.md) (`similar_classes_38`) | Three providers share a confusion between classes 3 and 8 in a ten-class problem. | Vary how much of the confusion is shared among providers. |
+| Scenario | ID | Pool | Oracle | Core mechanism & primary intervention |
+| --- | --- | --- | --- | --- |
+| [Deadweight Noise](scenarios/deadweight.md) | `deadweight` | 10 binary | Exact | Four informative models diluted by six noise members near 0.5 (`n_bad`). |
+| [Needle in a Haystack](scenarios/needle.md) | `needle` | 100 binary | Exact | Three informative models buried inside 97 noise distractors (`n_bad`). |
+| [Redundant Pool](scenarios/redundant_pool.md) | `redundant_pool` | 16 binary | Exact | Bayes-optimal anchor plus 15 redundant candidates, paired with a matched positive control (`positive_control`). |
+| [Stratified Pool](scenarios/stratified_pool.md) | `stratified_pool` | 8 binary | Exact | Selection overfitting despite exact stratification by class and score amplitude (`specialization`). |
 
-## Structured rules
+## Error Dependence
 
-Group ID: `structured_rules`.
+Tests covariance awareness, noise suppression via negative weights, polarity faults, and confusion structure across classes.
 
-| Scenario | What the method sees | Example intervention |
-| --- | --- | --- |
-| [A positive signal that safety can veto](scenarios/hardveto.md) (`hardveto`) | Positive classification requires both presence and safety. | Vary the frequency of cases on which the safety condition is decisive. |
-| [One condition can rescue a positive case](scenarios/hardrescue.md) (`hardrescue`) | Any one of multiple conditions can make the label positive. | Change the number of conditions or the frequency of decisive rescues. |
-| [One missing condition breaks the chain](scenarios/weakest_link.md) (`weakest_link`) | All latent conditions must hold. | Increase rule depth or change decisive-case prevalence. |
-| [Two different routes to the same outcome](scenarios/two_pathways.md) (`two_pathways`) | The label follows (A AND B) OR (C AND D). | Make the second pathway rarer. |
-| [When disagreement is the signal](scenarios/parity.md) (`parity`) | The label follows XOR of two latent bits observed through noisy detectors. | Weaken evidence for the second bit. |
-| [A rescue helps only if the safety check passes](scenarios/compound.md) (`compound`) | A core or rescue condition must hold, subject to a safety veto. | Vary the support for rescues and vetoes. |
-| [Choose the score farther from a cutoff](scenarios/native_switch.md) (`native_switch`) | Of two designated scores, the one farther from a cutoff determines the event probability. | Mix the switching law with a control. |
-| [Choose the score nearer a cutoff](scenarios/native_close_switch.md) (`native_close_switch`) | The score closer to the cutoff determines the event probability. | Change the roles of providers. |
-| [Pick the stronger of two pairs](scenarios/compositional_switch.md) (`compositional_switch`) | Four designated scores enter a max of two pairwise minima. | Change the frequency of informative corner cases. |
+| Scenario | ID | Pool | Oracle | Core mechanism & primary intervention |
+| --- | --- | --- | --- | --- |
+| [Saturated Pool](scenarios/saturated.md) | `saturated` | 6 × 4-class | Exact | Six strong multiclass models sharing 95% of logit noise, serving as a parsimony check (`corr`). |
+| [Correlated Block](scenarios/correlated.md) | `correlated` | 10 binary | Exact | Eight models with correlated errors outvoting two independent models of equal marginal accuracy (`corr`). |
+| [Calibrated Suppressor](scenarios/calibrated_suppressor.md) | `calibrated_suppressor` | 2 binary | Exact | Two calibrated models where noise correlation above $0.5$ makes the Bayes weight on the weaker model negative (`corr`). |
+| [Polarity Fault](scenarios/polarity_fault.md) | `polarity_fault` | 7 binary | Exact | One 95%-accurate sensor with random sign flips requiring bounded log-odds (`fault_rate`). |
+| [Similar Classes 3 ↔ 8](scenarios/similar_classes_38.md) | `similar_classes_38` | 3 × 10-class | Labels | Targeted confusion between classes 3 and 8 preserving true class probabilities (`deviation_mix`). |
+| [Difficulty Linked Correlation](scenarios/difficulty_correlation.md) | `difficulty_correlation` | 6 binary | Exact | Independent easy rows mixed with strongly correlated hard rows, defeating all linear logit combiners (`hard_corr`, `hard_fraction`). |
 
-## Context routing
+## Structured Rules
 
-Group ID: `context_routing`.
+Tests nonlinear, compositional, non-monotone, and threshold switching fusion rules that break linear combiners.
 
-| Scenario | What the method sees | Example intervention |
-| --- | --- | --- |
-| [Which expert should you listen to?](scenarios/gated_experts.md) (`gated_experts`) | One provider indicates which of two other providers is informative for a row. | Weaken the selector while keeping the experts. |
-| [A model worth listening to on rare cases](scenarios/rare_specialist.md) (`rare_specialist`) | A specialist is useful in an uncommon region, signaled by a noisy cue. | Change the region prevalence or the quality of the cue. |
-| [What does a report of 50% mean?](scenarios/selective_fallback.md) (`selective_fallback`) | A specialist can return a fallback report, and availability can depend on difficulty. | Compare difficulty-dependent and random missingness. |
+| Scenario | ID | Pool | Oracle | Core mechanism & primary intervention |
+| --- | --- | --- | --- | --- |
+| [Hard Veto](scenarios/hardveto.md) | `hardveto` | 6 binary | Exact | Conjunctive $Y = \text{presence} \land \text{safe}$ vetoing unsafe alarms (`decisive_fraction`). |
+| [Hard Rescue](scenarios/hardrescue.md) | `hardrescue` | 6 binary | Exact | Disjunctive noisy-OR where any single active condition triggers $Y = 1$ (`decisive_fraction`). |
+| [Weakest Link](scenarios/weakest_link.md) | `weakest_link` | 8 binary | Exact | Conjunction of $m$ conditions where one failed link breaks the entire chain (`m`). |
+| [Two Pathways](scenarios/two_pathways.md) | `two_pathways` | 12 binary | Exact | Non-separable DNF $(A \land B) \lor (C \land D)$ (`decisive_fraction`, `accuracy`). |
+| [Parity / XOR](scenarios/parity.md) | `parity` | 4 binary | Exact | Non-monotone $C_1 \oplus C_2$ defeating both linear and monotone operators (`second_accuracy`). |
+| [Compound Gate](scenarios/compound.md) | `compound` | 9 binary | Exact | Nested rule $(\text{core} \lor \text{rescue}) \land \text{safe}$ (`decisive_fraction`). |
+| [Far-from-Cutoff Switch](scenarios/native_switch.md) | `native_switch` | 6 binary | Exact | Selects whichever of two hidden operands lies farther from $27/64$ (`mixing`). |
+| [Close-to-Cutoff Switch](scenarios/native_close_switch.md) | `native_close_switch` | 6 binary | Exact | Paired reversed switch selecting the operand closer to $37/64$ (`mixing`). |
+| [Compositional Min-Max](scenarios/compositional_switch.md) | `compositional_switch` | 6 binary | Exact | Planted lattice $\max(\min(A,B), \min(C,D))$ paired with a matched logit control (`law`). |
 
-## Transfer shift
+## Context Routing
 
-Group ID: `transfer_shift`.
+Tests conditional gating, rare regional specialists, and informative abstention.
 
-| Scenario | What the method sees | Example intervention |
-| --- | --- | --- |
-| [A shortcut that changes between environments](scenarios/environment_shortcut.md) (`environment_shortcut`) | The relationship between a shortcut and the label depends on the environment mixture. | Use the same mixture in fit and test as a control. |
-| [Six votes can come from one shortcut](scenarios/cloned_shortcut.md) (`cloned_shortcut`) | Providers can repeat a shortcut that reverses in the test population. | Change the fraction of clones or the test reversal probability. |
-| [When the useful exception grows and the shortcut fades](scenarios/rare_shortcut_noise.md) (`rare_shortcut_noise`) | A generalist, regional specialist, cue and shortcut face several possible changes at deployment. | Change test regional prevalence, shortcut activity, provider noise or label noise independently. |
+| Scenario | ID | Pool | Oracle | Core mechanism & primary intervention |
+| --- | --- | --- | --- | --- |
+| [Gated Experts](scenarios/gated_experts.md) | `gated_experts` | 3 binary | Exact | Marginally uninformative selector routing between two regional specialists (`acc_select`). |
+| [Rare Specialist](scenarios/rare_specialist.md) | `rare_specialist` | 3 binary | Exact | Specialist accurate on only 10% of cases with a noisy routing cue (`region_prevalence`, `cue_accuracy`). |
+| [Selective Fallback](scenarios/selective_fallback.md) | `selective_fallback` | 2–3 binary | Exact | Neutral 0.5 output conflating abstention on hard cases with genuine uncertainty (`mechanism`, `expose_flag`). |
+| [Class Specialist Pool](scenarios/class_specialist.md) | `class_specialist` | 8 × 6-class | Exact | Two moderate generalists paired with six dedicated class specialists defeating global ranking (`specialist_strength`). |
 
-## Grouped sampling
+## Transfer & Shift
 
-Group ID: `grouped_sampling`.
+Tests robustness when shortcuts reverse, replicate into fragile majorities, or vanish under shift.
 
-| Scenario | What the method sees | Example intervention |
-| --- | --- | --- |
-| [A thousand rows can come from far fewer scenes](scenarios/grouped_rare_event.md) (`grouped_rare_event`) | Rows share scenes, providers can differ in quality and residual correlation, and a specialist can activate on some scenes. | Change one of these effects at a time, then combine them. |
-| [When several models miss the same scene](scenarios/shared_error_bloc.md) (`shared_error_bloc`) | Six members of an eight-provider pool share residual error. | Change the block size or set the shared error to zero. |
-| [A specialist that shines on a few whole scenes](scenarios/rare_scene_specialist.md) (`rare_scene_specialist`) | A specialist can be accurate on a minority of scenes. | Alter its strength or the frequency of those scenes. |
+| Scenario | ID | Pool | Oracle | Core mechanism & primary intervention |
+| --- | --- | --- | --- | --- |
+| [Environment Shortcut](scenarios/environment_shortcut.md) | `environment_shortcut` | 2 binary | Split exact | Shortcut aligned in fitting environments that reverses at test time (`test_mix`). |
+| [Cloned Shortcut](scenarios/cloned_shortcut.md) | `cloned_shortcut` | 8 binary | Split exact | Six cloned shortcut votes outvoting two stable models before reversing (`clone_probability`, `test_reversal_probability`). |
+| [Rare Specialist & Shortcut Shift](scenarios/rare_shortcut_noise.md) | `rare_shortcut_noise` | 4 binary | Split exact | Combined shift: rare region growth, vanishing shortcut, model noise, and label noise (`shortcut_test`, `region_test`). |
+| [Prior Shift](scenarios/prior_shift.md) | `prior_shift` | 6 binary | Split exact | Pure label shift moving prevalence from 50% to 10% while keeping class conditional likelihoods invariant (`test_prevalence`). |
 
-Scene IDs are recorded per split for the three grouped generators. Holding out complete scenes tests transfer to a new scene. Holding out rows from a scene already used in training addresses a different question.
+## Grouped Sampling
 
-## Additional generators
+Tests effective sample size, clustered residuals, and scene specialisation when rows are not independent.
 
-The registry also provides [Combining smooth probabilities with vote counts](scenarios/multiclass_provider_panel.md) (`multiclass_provider_panel`) for varying provider quality, reporting precision and shared difficulty, and [Choose which classes look alike](scenarios/shared_confusion_panel.md) (`shared_confusion_panel`) for configurable cross-class confusions. Select either explicitly with `generate_dataset`. The 30 standard IDs and their packaged reference banks stay fixed when additional generators are registered.
+| Scenario | ID | Pool | Oracle | Core mechanism & primary intervention |
+| --- | --- | --- | --- | --- |
+| [Grouped Rare Event](scenarios/grouped_rare_event.md) | `grouped_rare_event` | 8 binary | Latent diag. | Rare events grouped by scene combining shared residuals, heterogeneity, and a scene specialist (`scene_size`, `scene_error_share`). |
+| [Shared Error Bloc](scenarios/shared_error_bloc.md) | `shared_error_bloc` | 8 binary | Latent diag. | Equal-quality grouped control isolating a 6-model correlated error bloc (`bloc_size`, `common_error_share`). |
+| [Rare Scene Specialist](scenarios/rare_scene_specialist.md) | `rare_scene_specialist` | 8 binary | Latent diag. | Homogeneous grouped control where one model is exact on 20% of scenes (`specialist_rate`). |
+
+---
+
+## Additional Configurable Generators
+
+Registered in the scenario API for targeted multiclass studies (not included in the fixed 34-scenario aggregate suite):
+
+| Scenario | ID | Pool | Oracle | Core mechanism & primary intervention |
+| --- | --- | --- | --- | --- |
+| [Multiclass Panel & Voting](scenarios/multiclass_provider_panel.md) | `multiclass_provider_panel` | 3 × 10-class | Labels | Mixes continuous softmax outputs with 31-vote and 7-vote quantised models (`votes`, `shared_error`). |
+| [Shared Confusion Panel](scenarios/shared_confusion_panel.md) | `shared_confusion_panel` | 3 × $C$-class | Labels | Arbitrary shared and private wrong class swap matrices (`shared_matrix`, `deviation_mix`). |

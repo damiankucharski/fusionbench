@@ -1,343 +1,1371 @@
-# Editorial descriptions. The generator reads defaults and bank metadata from the API.
+# Editorial and mathematical specifications for all 36 FusionBench scenarios.
+# Parameter defaults, model counts, and reference metadata are read live from the Python API.
+
 parameters:
-  accuracy: Probability that an individual detector correctly identifies the binary condition it observes. Finite samples will vary.
-  k: Number of providers (positive integer).
-  n_classes: Number of class columns (positive integer, at least two, with a minimum of three for the provider panels).
-  corr: Correlation of Gaussian noise conditional on the label. Zero removes the shared noise in the block.
-  correlation: Pairwise noise correlation among the six stable providers.
-  n_good: Number of label-informative providers.
-  n_bad: Number of label-independent providers near 0.5.
-  n_block: Number of providers in the correlated block.
-  n_diverse: Number of independent providers outside that block.
-  fault_rate: Probability that the unstable provider reverses the sign of its evidence.
-  rep: Number of independent detectors observing each latent Boolean condition.
-  positive_prevalence: Target positive-class fraction in [0, 1]. Null preserves its natural prevalence.
-  decisive_fraction: Target fraction of decisive cases within the eligible label, in [0, 1]. Null preserves the natural conditional fraction. Settings assigning positive mass to impossible cases are rejected.
-  acc_detect: Nominal accuracy of a presence detector.
-  acc_veto: Nominal accuracy of a safety detector.
-  n_detect: Number of alternative conditions that can trigger a positive label.
-  m: Number of required conditions in the conjunction.
-  second_accuracy: Nominal accuracy of detectors for the second XOR operand. Null uses the same accuracy as the first. Explicit values lie in [0.5, 1).
-  acc_core: Nominal accuracy of the core-condition detectors.
-  acc_rescue: Nominal accuracy of the rescue-condition detectors.
-  acc_safe: Nominal accuracy of the safety-condition detectors.
-  acc_select: Nominal accuracy of the region selector.
-  acc_expert: Nominal accuracy of each specialist in its own region.
-  mixing: Weight in [0, 1] of the additive-logit control in the label probability. Zero gives the native switch.
-  role_seed: Nonnegative RNG seed for assigning anonymous provider slots to roles. Independent of the sampling seed.
-  material_fraction: Target fraction in [0, 1] of rows where the two operands differ by at least 0.25. Null retains the original grid sampling.
-  law: Label probability rule, either `composition` or `logit`. The provider inputs can be held fixed.
-  corner_probability: Probability in [0, 1] of drawing from the informative corner component rather than the ordinary score component.
-  temperature_range: Exponent in [0, 1] applied to the evenly spaced logit multipliers from 0.5 to 2.5. Zero makes all multipliers one.
-  deviation_mix: Probability in [0, 1] of using provider-specific destinations for injected confusions.
-  region_prevalence: Fraction of rows from the specialist region, in [0, 1].
-  specialist_gain: Specialist accuracy above chance in its region, in [0, 0.5].
-  cue_accuracy: Accuracy of the binary region cue, in [0.5, 1].
-  generalist_accuracy: Accuracy of the generalist in either region, in [0.5, 1].
-  n_candidates: Number of anonymous candidates in addition to the anchor. Zero is valid for the null arm.
-  positive_control: Enable one candidate with genuine label information. Requires at least one candidate.
-  candidate_accuracy: Accuracy of the informed candidate when the positive control is enabled, in [0.5, 1].
-  fit_mix: Fit mixture weights for aligned, random and reversed shortcut environments, in that order. Supply three probabilities that sum to one.
-  test_mix: Test mixture weights for the same three environments.
-  stable_accuracy: Stable provider accuracy in every environment, in [0.5, 1].
-  shortcut_accuracy: Shortcut accuracy in the aligned environment, in [0.5, 1]. Reversed accuracy is one minus this value.
-  stable_only: Replace shortcut reports with 0.5 while retaining the same provider axes.
-  fallback_rate: Target fallback probability in [0, 1].
-  mechanism: Use `difficulty` for difficulty-dependent fallback or `random` for random fallback.
-  expose_flag: Add a third report revealing whether the fallible provider returned its fallback.
-  hard_fraction: Target proportion of difficult rows, in [0, 1].
-  neutral_rate: Probability in [0, 1] of a neutral vote from an available fallible provider.
-  clone_probability: Probability in [0, 1] that a shortcut provider reports the common shortcut vote.
-  test_reversal_probability: Probability in [0, 1] of reversing the common shortcut at test time.
-  region_fit: Fraction of fit rows in the specialist region.
-  region_test: Fraction of test rows in the specialist region.
-  shortcut_fit: Fit fraction with an active shortcut. Inactive votes are random.
-  shortcut_test: Test fraction with an active shortcut.
-  provider_noise_fit: Fit probability of independently flipping each of the generalist and specialist votes.
-  provider_noise_test: Test probability of the same vote flips.
-  label_noise_fit: Fit probability of flipping the observed label after drawing votes from the clean label.
-  label_noise_test: Test probability of the same label flip.
-  specialization: Mixture weight in [0, 1] on provider 0. The remainder goes to the provider mean.
-  scene_size: Rows per scene, a positive integer. The final scene can be incomplete.
-  event_offset: Finite shift subtracted from the latent signal. Larger values make positive events rarer.
-  heterogeneity: Spread in [0, 1] of residual noise scales across providers. Zero gives equal scales.
-  common_error_share: Fraction in [0, 1] of residual variance shared among providers in the bloc.
-  specialist_strength: Interpolation weight in [0, 1] toward the true event logit on specialist scenes.
-  specialist_rate: Probability in [0, 1] that a scene activates the specialist.
-  scene_error_share: Fraction in [0, 1] of residual variance shared by rows in the same scene.
-  bloc_size: Number of providers at the start of the latent provider order sharing the common error, from zero to eight.
-  provider_order_seed: Nonnegative seed that permutes provider columns. Null preserves their original order.
-  provider_signal_slope: Positive finite scale for the signal in the ordinary provider logits.
-  separation: Nonnegative true-class logit boost before multiplying by difficulty and provider strength.
-  hard_scale: Multiplier in [0, 1] on the boost for difficult rows.
-  shared_error: Fraction in [0, 1] of Gaussian class-logit noise shared across providers.
-  strengths: Three nonnegative multipliers on the true-class boost, one per provider.
-  temperatures: Three positive divisors on logits before softmax, one per provider.
-  votes: Two nonnegative integer vote counts for providers 1 and 2. Zero keeps continuous probabilities for that provider.
-  confusion_bias: Nonnegative logit boost for provider-specific wrong classes on difficult rows in the base panel.
-  shared_matrix: Nonnegative C × C destination weights indexed by true class then wrong class. The diagonal must be zero and positive rows are normalized. Null supplies no shared destinations.
-  provider_matrices: Three C × C destination matrices. Null makes all three providers use shared destinations.
-  strength: Per-report probability in [0, 1] of applying the swap when the chosen destination row has nonzero mass.
+  name: Optional custom identifier for the generated dataset.
+  accuracy: Target classification accuracy of each base detector on the binary condition it observes.
+  k: Number of base models in the pool (positive integer).
+  n_classes: Number of target classes (integer ≥ 2; ≥ 3 for the multiclass confusion panels).
+  corr: Correlation of Gaussian logit noise within each class. Setting 0.0 removes shared noise.
+  correlation: Pairwise noise correlation within each class among the six stable models.
+  n_good: Number of informative base models observing the target label.
+  n_bad: Number of uninformative noise models concentrated near 0.5.
+  n_block: Number of base models belonging to the correlated block.
+  n_diverse: Number of independent base models outside the correlated block.
+  fault_rate: Probability that the unstable sensor reverses the sign of its evidence on a given instance.
+  rep: Number of independent replicate detectors assigned to each latent Boolean condition.
+  positive_prevalence: Target prevalence of the positive class in [0, 1]. `None` preserves the natural prevalence under fair independent bits.
+  decisive_fraction: Target share of decisive instances within the eligible class, in [0, 1]. `None` preserves the natural conditional share.
+  acc_detect: Target accuracy of each presence detector.
+  acc_veto: Target accuracy of each safety detector.
+  n_detect: Number of alternative latent conditions that can trigger a positive label.
+  m: Number of latent conditions required simultaneously by the conjunction.
+  second_accuracy: Target accuracy of detectors for the second XOR bit in [0.5, 1). `None` matches `accuracy`.
+  acc_core: Target accuracy of detectors observing the core condition.
+  acc_rescue: Target accuracy of detectors observing the rescue condition.
+  acc_safe: Target accuracy of detectors observing the safety condition.
+  acc_select: Target accuracy of the routing model identifying the active latent region.
+  acc_expert: Target accuracy of each specialist inside its own active region.
+  mixing: Interpolation weight in [0, 1] between the pure switch rule (0.0) and an additive logit control (1.0).
+  role_seed: Seed governing the anonymous assignment of columns to active roles, independent of the data sampling seed.
+  material_fraction: Target share of instances where the two active operands differ by at least 0.25, in [0, 1]. `None` uses the uniform grid.
+  law: Conditional label rule, either `"composition"` (min/max formula) or `"logit"` (additive logit control) on identical inputs.
+  corner_probability: Probability in [0, 1] of drawing from extreme corner scores rather than the interior grid.
+  temperature_range: Exponent in [0, 1] applied to the evenly spaced logit multipliers on [0.5, 2.5]. Setting 0.0 yields calibrated models.
+  deviation_mix: Probability in [0, 1] that a confused prediction uses a destination class specific to that model rather than the shared confusion matrix.
+  region_prevalence: Probability in [0, 1] that an instance lies in the active region of the specialist.
+  specialist_gain: Accuracy advantage of the specialist above 0.5 inside its active region, in [0, 0.5].
+  cue_accuracy: Accuracy of the noisy binary cue indicating membership in the specialist region, in [0.5, 1].
+  generalist_accuracy: Accuracy of the generalist model across both regions, in [0.5, 1].
+  n_candidates: Number of anonymous candidate models added alongside the calibrated anchor.
+  positive_control: When `True`, one anonymous candidate receives genuinely informative signal; when `False`, all candidates are conditionally redundant.
+  candidate_accuracy: Accuracy of the extra binary signal carried by the informed candidate when `positive_control=True`.
+  fit_mix: Proportions `(aligned, random, reversed)` of the three shortcut environments in the fitting split (must sum to 1).
+  test_mix: Proportions `(aligned, random, reversed)` of the three shortcut environments in the test split (must sum to 1).
+  stable_accuracy: Accuracy of the invariant base model across all environments, in [0.5, 1].
+  shortcut_accuracy: Accuracy of the shortcut model in the aligned environment (reversed accuracy equals `1 - shortcut_accuracy`).
+  stable_only: When `True`, replaces shortcut outputs with 0.5 while preserving the column layout.
+  fallback_rate: Fraction of instances in [0, 1] on which the fallible model emits a neutral 0.5 fallback.
+  mechanism: Fallback assignment rule — `"difficulty"` (concentrated on hard cases) or `"random"` (independent of difficulty).
+  expose_flag: When `True`, appends a binary column revealing whether the fallible model was available.
+  hard_fraction: Fraction of instances marked as difficult, in [0, 1].
+  neutral_rate: Probability in [0, 1] that an available fallible model still outputs 0.5 due to genuine uncertainty.
+  clone_probability: Probability in [0, 1] that all six shortcut models copy a single shared shortcut vote on a given instance.
+  test_reversal_probability: Probability in [0, 1] that the shortcut flips polarity on a test instance.
+  region_fit: Prevalence of the specialist region in the fitting split, in [0, 1].
+  region_test: Prevalence of the specialist region in the test split, in [0, 1].
+  shortcut_fit: Probability in [0, 1] that the shortcut is active (90% accurate) in the fitting split; otherwise random.
+  shortcut_test: Probability in [0, 1] that the shortcut is active in the test split.
+  provider_noise_fit: Probability in [0, 1] of independently flipping generalist and specialist votes in the fitting split.
+  provider_noise_test: Probability in [0, 1] of independently flipping generalist and specialist votes in the test split.
+  label_noise_fit: Symmetric probability in [0, 1] of flipping the observed label after generating base predictions in the fitting split.
+  label_noise_test: Symmetric probability in [0, 1] of flipping the observed label in the test split.
+  specialization: Convex weight in [0, 1] placed on model 0 relative to the arithmetic mean of the pool.
+  scene_size: Number of correlated instances drawn per independent scene (positive integer).
+  event_offset: Constant subtracted from the latent logit signal; larger values reduce positive prevalence.
+  heterogeneity: Spread in [0, 1] of residual noise scales across the eight base models (0.0 gives equal scales).
+  common_error_share: Fraction in [0, 1] of residual variance shared across models in the correlated bloc.
+  specialist_strength: Interpolation weight in [0, 1] pulling the logit of the specialist toward the true latent logit on active scenes.
+  specialist_rate: Probability in [0, 1] that an entire scene activates the specialist.
+  scene_error_share: Fraction in [0, 1] of residual variance persisted across all instances belonging to the same scene.
+  bloc_size: Number of base models (0 to 8) sharing the common residual component.
+  provider_order_seed: Optional nonnegative seed permuting output columns identically across splits.
+  provider_signal_slope: Positive scaling factor on the latent signal entering ordinary base model logits.
+  separation: Base logit separation added to the true class before applying difficulty and model strength multipliers.
+  hard_scale: Multiplier in [0, 1] attenuating class separation on difficult instances.
+  shared_error: Fraction in [0, 1] of Gaussian logit noise shared across all three base models for each class.
+  strengths: Three nonnegative signal strength multipliers, one for each base model.
+  temperatures: Three positive softmax temperature divisors, one for each base model.
+  votes: Two nonnegative integers specifying finite multinomial vote counts for models 1 and 2 (`0` keeps continuous probabilities).
+  confusion_bias: Nonnegative logit boost added to a wrong class specific to each model on difficult instances.
+  shared_matrix: Nonnegative $C \times C$ matrix (zero diagonal) specifying shared preferred wrong class destinations.
+  provider_matrices: Three $C \times C$ matrices specifying wrong class destinations private to each model (`None` reuses `shared_matrix`).
+  strength: Probability in [0, 1] of swapping the runner-up class score to a sampled destination for each instance and model.
+  bias_spread: Nonnegative half width of evenly spaced logit intercept offsets across the base models (0.0 removes spread across models).
+  bias_shift: Constant additive logit intercept offset shared across every base model in the pool.
+  fit_prevalence: Positive class prevalence in (0, 1) on the fitting split (also the calibration prior of the frozen base models).
+  test_prevalence: Positive class prevalence in (0, 1) on the held-out test split.
+  k_generalists: Number of moderate multiclass generalist models active across all classes (integer ≥ 1).
+  generalist_strength: Nonnegative Gaussian logit separation added to the true class by each generalist model.
+  easy_accuracy: Target individual accuracy in (0.5, 1) of each base model on independent easy instances.
+  hard_accuracy: Target individual accuracy in (0.5, 1) of each base model on correlated hard instances.
+  hard_corr: Equicorrelation parameter in [0, 1) governing shared Gaussian noise across all base models on hard instances.
 
 scenarios:
+  # =========================================================================
+  # 1. EVIDENCE & CALIBRATION
+  # =========================================================================
   committee:
+    title: Independent Committee
+    subtitle: Conditionally independent calibrated classifiers where summing log-odds outperforms averaging probabilities.
+    challenge: >
+      Serves as the clean stationary baseline of the benchmark. Every base model is marginally calibrated
+      and observes conditionally independent Gaussian evidence about a balanced binary label. Although simple
+      probability averaging matches the Bayes decision boundary in accuracy, it systematically underestimates
+      joint certainty when models agree, losing proper scoring performance (Brier and log-loss) relative to
+      aggregating log-odds.
+    model: |
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and set the Gaussian separation parameter $s = \Phi^{-1}(\text{accuracy})$, where $\Phi^{-1}$ is the inverse standard normal CDF. Each base model $m \in \{1,\dots,K\}$ observes an independent noisy reading $t_m$ and reports its exact marginal posterior using the logistic sigmoid $\sigma(z) = (1 + e^{-z})^{-1}$:
+
+      $$
+      t_m = (2Y - 1)\,s + \varepsilon_m, \quad \varepsilon_m \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1),
+      \qquad p_m = \sigma(2 s\, t_m).
+      $$
+    roles:
+      - ["`m0` … `m9`", "Conditionally independent, calibrated binary classifiers of equal accuracy ($K = 10$ by default)."]
+    oracle: |
+      Under balanced priors and conditional independence, Bayes' rule sums the individual log-odds $\operatorname{logit}(p_m) = \log\frac{p_m}{1 - p_m}$:
+
+      $$
+      q^\star(\mathbf{p}) = \sigma\!\left(\sum_{m=1}^{K} \operatorname{logit}(p_m)\right).
+      $$
+    oracle_kind: exact
+    primary_knobs: ["k", "accuracy"]
+    intervention_note: >
+      Sweep `k` from 2 to 20 to observe how probability averaging progressively underestimates joint certainty
+      compared with log-odds summation, even when both rules achieve nearly identical classification accuracy.
     try_parameters: {"k": 2}
-    title: "When independent models agree"
-    intro: "Two models examine the same case. Each puts the chance of a positive result at 75%. Their average is still 75%. Should the second opinion increase your confidence?"
-    example: "Here it should. Positive and negative cases are equally likely, the models are calibrated, and each gets a fresh noisy measurement. A report of 75% changes even odds to 3 to 1. Two such reports give 9 to 1, or **90%**. If the second model reports 25% instead, the two pieces of evidence cancel and the answer returns to 50%."
-    mechanism: The generator flips a fair coin to choose the true class. Each model then gets its own noisy reading. Readings tend to be higher for positives and lower for negatives. A model turns its reading into a probability. Across many cases on which it reports about 75%, roughly three in four are positive. This property is called calibration.
-    use: "Start with two models, then try ten with the same individual accuracy. Compare the probabilities as well as the class decisions. Both 75% and 90% predict the positive class, so accuracy alone misses the difference."
-    oracle: The oracle is the answer you could give if you knew exactly how the reports were generated. Here you can compute it by multiplying the odds from each independent reading. For a probability p, the odds are p/(1 − p). A model that reports 50% contributes a factor of one, so it leaves the other evidence unchanged.
-  deadweight:
-    try_parameters: {"n_bad": 0}
-    title: "When some models know nothing"
-    intro: "Four models have information about the label. Six more give answers close to 50% regardless of the case. What happens when you put all ten on equal footing?"
-    example: "Suppose the four useful models report 80% and the six others report 50%. The mean falls to 62%. The six extra answers have made a positive prediction sound less certain even though they supplied no evidence against it."
-    mechanism: A block of calibrated detectors observes the binary label. The rest report independent random scores concentrated near 0.5.
-    use: "Keep the four useful models and add uninformative ones. Check whether confidence deteriorates before the predicted class changes."
-    oracle: Sum the log odds of the informative providers only. The ignored reports contribute a likelihood ratio of one.
-  needle:
-    try_parameters: {"n_bad": 7}
-    title: "Finding three useful models among a hundred"
-    intro: "Only three of the hundred models at the default settings see anything related to the label. With a small fitting set, some of the other 97 can still look good by chance."
-    example: "If you rank the models using 50 labeled cases, you give 97 irrelevant models a chance to land near the top. A good fit score alone tells you little about whether you found one of the three useful ones. The provider names reveal the roles for inspection, so keep names out of model selection when testing discovery."
-    mechanism: The deadweight generator with a much wider pool. Under defaults only 3 of 100 providers observe the label.
-    use: "Keep three useful models and vary the number of distractors or the number of labeled fitting cases. Record test performance and which models were selected."
-    oracle: Sum the log odds of the three informative providers at defaults. The same rule applies when their number is changed.
-  saturated:
-    try_parameters: {"corr": 0.2}
-    title: "How much can another strong model add?"
-    intro: "Six strong classifiers see nearly the same evidence about each case. When one makes a mistake, the others often make it too."
-    example: "Imagine that all six assign high probability to the same wrong class. Agreement usually helps when observations are independent. Here much of the agreement comes from the same disturbance in all six models."
-    mechanism: High-strength multiclass predictors share most of their Gaussian logit noise. Additional columns often repeat the first provider’s evidence.
-    use: "Compare fusion with a single model while reducing the shared noise. Count how many providers the method needs for the gain it achieves."
-    oracle: The Gaussian class posterior rescales the pooled log evidence to account for the common noise.
-  correlated:
-    try_parameters: {"corr": 0.0}
-    title: "When eight opinions repeat the same error"
-    intro: "Eight models share a source of error. Two others get independent observations. All ten can have the same individual accuracy, but their votes carry different amounts of new information."
-    example: "If eight models favor a positive label and the other two favor a negative label, a vote count looks decisive. The interpretation changes if those eight are nearly copies of one another. The two independent observations deserve more attention than their number suggests."
-    mechanism: One block shares Gaussian noise conditional on the label. Outside that block, reports retain the same marginal accuracy and have independent noise.
-    use: "Increase the correlation within the group of eight while holding each model’s accuracy fixed. This isolates the cost of counting shared evidence several times."
-    oracle: A binary Gaussian discriminant uses the inverse covariance to discount repeated evidence.
-  calibrated_suppressor:
-    try_parameters: {"corr": 0.0}
-    title: "Why a useful model can deserve a negative weight"
-    intro: "Two models both predict the label better than chance. One has a stronger signal, but the same disturbance moves both scores. Can the weaker model help you correct the stronger one?"
-    example: "When both readings rise together, part of the rise can come from their shared noise. A rise in the strong reading alone tells a different story. In this generator the best joint rule can subtract some of the weaker reading even though that reading is useful on its own."
-    mechanism: Two calibrated Gaussian providers have unequal signal strength. At high correlation the weaker one can help subtract noise from the stronger one.
-    use: "Compare independent readings with strongly correlated ones. A method restricted to positive weights can lose information in the second setting."
-    oracle: Apply the joint Gaussian likelihood ratio with covariance-adjusted coefficients, including a negative coefficient when the suppression condition holds.
-  polarity_fault:
-    try_parameters: {"fault_rate": 0.0}
-    title: "When a confident sensor points the wrong way"
-    intro: "One sensor occasionally reverses the direction of its evidence. Six others keep their direction but share some noise."
-    example: "A very high score from the unstable sensor has two explanations. It might be strong positive evidence, or strong negative evidence that got flipped. More extreme scores cannot remove the second possibility."
-    mechanism: One detector occasionally flips its evidence sign. The other six provide stable Gaussian evidence with a common noise component.
-    use: "Change the flip rate while keeping the other sensors fixed. Inspect cases where the unstable sensor strongly disagrees with the rest."
-    oracle: Use the sign-flip mixture likelihood for the faulty source plus the Gaussian discriminant for the stable block. The faulty source’s log evidence is bounded when flips can occur.
-  hardveto:
-    try_parameters: {"decisive_fraction": 0.8}
-    title: "A positive signal that safety can veto"
-    intro: "An event counts as positive only if it is both present and safe. Some detectors look for presence. Others look for safety."
-    example: "Suppose the combined presence detectors give a 90% chance of presence and the safety detectors give a 10% chance of safety. Under the default independent conditions the chance of both is **9%**. An average of the two numbers gives 50%."
-    mechanism: The positive label requires both presence and safety. Separate groups of detectors observe these two conditions.
-    use: "Look specifically at cases where the event is present but unsafe. Increase their share among negative examples to test whether the method learned the veto."
-    oracle: Under default independent bits, multiply the detector-derived presence and safety posteriors. With a prevalence or decisive-case intervention, integrate over Boolean states under the reweighted prior.
-    decisive: A negative case with presence and failed safety.
-  hardrescue:
-    try_parameters: {"decisive_fraction": 0.8}
-    title: "One condition can rescue a positive case"
-    intro: "Several different conditions can produce the same positive label. Each condition has its own detectors. One well-supported condition is enough."
-    example: "With three independent conditions whose probabilities are 90%, 10% and 10%, the chance that at least one holds is about **92%**. Averaging the three numbers would give only 37%."
-    mechanism: Any one of several latent conditions can trigger the positive label. Each condition has its own replicated detectors.
-    use: "Compare cases with one active condition to those with several. A method that depends on broad agreement can miss the first group."
-    oracle: Under default independent bits, subtract the product of all absence probabilities from one. With a prevalence or decisive-case intervention, integrate the OR label over the reweighted latent count distribution.
-    decisive: A positive case with exactly one active condition.
-  weakest_link:
-    try_parameters: {"m": 2}
-    title: "One missing condition breaks the chain"
-    intro: "A positive outcome requires every condition to hold. Several noisy detectors observe each link in the chain."
-    example: "Even if four independent conditions each have a 90% chance of holding, the chance that **all four** hold is about 66%. A single much weaker link brings that probability down further."
-    mechanism: Every latent condition must hold for a positive label. Each has its own group of detectors.
-    use: "Increase the number of required conditions and inspect negative cases in which only one failed. These are the cases a simple vote can most easily miss."
-    oracle: Under default independent bits, multiply the condition posteriors. With a prevalence or decisive-case intervention, integrate the conjunction under the reweighted latent count distribution.
-    decisive: A negative case with exactly one failed condition.
-  two_pathways:
-    try_parameters: {"decisive_fraction": 0.05}
-    title: "Two different routes to the same outcome"
-    intro: "Think of two routes to a positive outcome. The first requires A and B together. The second requires C and D together. Either complete route is enough."
-    example: "Strong evidence for A and C alone completes neither route. Equally strong evidence for A and B completes the first. A method that only counts the number of supported conditions treats those cases alike."
-    mechanism: Four latent conditions form two disjoint routes. The label is positive if A and B hold, or if C and D hold.
-    use: "Make cases that succeed only via C and D rare during fitting. Check whether the method still recognizes that second route on held-out cases."
-    oracle: Under the default independent-bit prior, form one product per path and combine the path probabilities with noisy OR. With prevalence interventions, the oracle sums detector likelihoods over the reweighted Boolean states.
-    decisive: A positive case where only the second pathway is satisfied.
-  parity:
-    try_parameters: {"second_accuracy": 0.55}
-    title: "When disagreement is the signal"
-    intro: "Two hidden switches determine the label. The result is positive when exactly one switch is on. Separate detectors observe each switch."
-    example: "Knowing that the first switch is on tells you nothing about the label while the second switch is equally likely to be on or off. Knowing both switch states determines the label. Ranking detectors individually can therefore miss a useful pair."
-    mechanism: A balanced pair of latent bits determines the label by XOR. Detectors report each bit separately. With balanced bits, a detector of either bit alone has no marginal label information.
-    use: "Reduce the accuracy of detectors for the second switch. A successful method needs information about both switches."
-    oracle: For bit posteriors a and b, evaluate a(1 − b) + (1 − a)b.
-  compound:
-    try_parameters: {"decisive_fraction": 0.1}
-    title: "A rescue helps only if the safety check passes"
-    intro: "A case is positive if either the main condition or a backup condition holds, provided it also passes a safety check."
-    example: "When the main condition fails, evidence for the backup should raise the prediction on a safe case. The same backup evidence cannot rescue an unsafe case. The value of one detector depends on what the others measured."
-    mechanism: The label requires safety and at least one of a core or rescue condition. Detectors observe each of those three conditions separately.
-    use: "Change how often the backup is the only successful route. Inspect those rescued cases alongside cases rejected by safety."
-    oracle: Under the default independent-bit prior, multiply the safety posterior by the noisy OR of core and rescue. Prevalence interventions reweight the Boolean patterns before posterior inference.
-    decisive: A positive case with rescue and safety but without the core condition.
-  gated_experts:
-    try_parameters: {"acc_select": 0.55}
-    title: "Which expert should you listen to?"
-    intro: "Two experts take turns being useful. A third model tells you which region the case probably belongs to. Its score concerns the region, while the experts’ scores concern the label."
-    example: "Suppose expert A reports 90% and expert B reports 10%. If the selector gives an 80% chance that B is the active expert, the combined probability is **26%**. Simply averaging the two experts would give 50% regardless of the selector."
-    mechanism: A noisy selector reports the probability of a latent region. In each region one expert observes the label while the other predicts an independent distractor.
-    use: "Weaken the selector while keeping expert quality fixed. This tests whether a method uses context and handles uncertainty about which expert applies."
-    oracle: Mix the expert probabilities row by row using the selector probability s, as (1 − s) × expert A + s × expert B.
-  native_switch:
-    try_parameters: {"material_fraction": 0.8}
-    title: "Choose the score farther from a cutoff"
-    intro: "Six scores arrive for each case. Two matter. The generator picks whichever of those two lies farther from a fixed cutoff, then uses that score as the chance of a positive label."
-    example: "The cutoff is about 0.422. With relevant scores of 0.10 and 0.60, the generator picks **0.10**. Move the second score to 0.90 and it picks **0.90**. The same first model can win or lose depending on the other model’s answer."
-    mechanism: Two anonymous operands and four distractors form six provider columns. At the default label law, the operand farther from 27/64 sets the probability of a positive label.
-    use: "Vary how often the two scores differ substantially. Near ties give little evidence about which rule was used."
-    oracle: Take the farther operand, breaking ties in favor of A, and interpolate with the additive-logit control using mixing. The control is sigmoid(0.2 + 0.7 × logit(A) + 0.7 × logit(B)).
-  native_close_switch:
-    try_parameters: {"material_fraction": 0.8}
-    title: "Choose the score nearer a cutoff"
-    intro: "Two of six scores matter. The generator picks the relevant score nearer a cutoff of about 0.422 and uses it as the chance of a positive label."
-    example: "For scores of 0.10 and 0.60, the closer one is **0.60**. Change 0.60 to 0.90 and the closer one becomes **0.10**. The companion scenario native_switch makes the opposite choice on the same pair."
-    mechanism: The same anonymous feature generator as native_switch uses the operand closer to 27/64 at its default label law.
-    use: "Compare the two scenarios with the same seed and role settings. This tests whether a method can learn both directions of switching."
-    oracle: Take the closer operand, breaking ties in favor of A, and interpolate with the additive-logit control using mixing. The control is sigmoid(0.2 + 0.7 × logit(A) + 0.7 × logit(B)).
-  compositional_switch:
-    try_parameters: {"law": "logit"}
-    title: "Pick the stronger of two pairs"
-    intro: "Four of the six models form two pairs. Each pair contributes its lower score, and the higher of those two contributions sets the probability of a positive label."
-    example: "Suppose the pairs report (0.90, 0.20) and (0.55, 0.60). Their lower scores are 0.20 and 0.55, so the answer is **0.55**. Raising 0.90 to 0.99 does nothing because the other member of its pair still limits it."
-    mechanism: Four of six anonymous scores determine the default label probability through max(min(A, B), min(C, D)). The corner component produces cases where individual operands matter.
-    use: "Change how frequently the generator presents cases that distinguish the operands. Compare with the additive rule on the same score inputs."
-    oracle: Evaluate the planted max/min expression at composition, or the configured additive-logit control at logit.
+    try_label: "Two models (k=2)"
+    sweep:
+      param: k
+      values: [2, 4, 6, 10, 15, 20]
+      xlabel: "Pool size (k)"
+
   miscalibration:
+    title: Logit Miscalibration
+    subtitle: Models of equal accuracy with heterogeneous temperature distortions on the log-odds scale.
+    challenge: >
+      Tests whether a fusion method can compensate for heterogeneous confidence calibration. All base models
+      carry identical discriminative information and preserve their binary argmax decisions, but their logits
+      are stretched or compressed by distinct temperature multipliers ranging from 0.5 to 2.5. Uncalibrated
+      probability averaging and unweighted voting are dominated by the overconfident members, inflating both
+      log-loss and Brier score.
+    model: |
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and generate $K$ conditionally independent calibrated scores $u_m = \sigma(2 s\, t_m)$ with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). Assign evenly spaced reference multipliers $\tilde{\kappa}_m \in [0.5, 2.5]$ scaled by the exponent $\gamma = \text{temperature\_range}$:
+
+      $$
+      \kappa_m = \tilde{\kappa}_m^{\,\gamma}, \qquad p_m = \sigma\!\left(\kappa_m \operatorname{logit}(u_m)\right).
+      $$
+
+      Values $\kappa_m < 1$ compress probabilities toward $0.5$ (underconfident), whereas $\kappa_m > 1$ push probabilities toward $0$ and $1$ (overconfident) without changing which side of $0.5$ each prediction falls on.
+    roles:
+      - ["`m0` … `m5`", "Independent classifiers ordered from underconfident ($\\kappa_0 = 0.5$) to strongly overconfident ($\\kappa_5 = 2.5$)."]
+    oracle: |
+      Inverting each temperature multiplier $\kappa_m$ restores calibrated log-likelihood ratios before summation:
+
+      $$
+      q^\star(\mathbf{p}) = \sigma\!\left(\sum_{m=1}^{K} \frac{\operatorname{logit}(p_m)}{\kappa_m}\right),
+      $$
+
+      with exact tail-censored likelihood ratios at the numerical clipping boundary whenever $\gamma < 1$. While `miscalibration` declares `log_loss` as its primary metric in metadata, the diagnostic profile below reports Brier loss for consistency across the catalog.
+    oracle_kind: exact
+    primary_knobs: ["temperature_range", "k"]
+    intervention_note: >
+      Set `temperature_range=0.0` to obtain a perfectly calibrated control with identical underlying decisions,
+      then increase it toward `1.0` to isolate the cost of confidence mismatch under both Brier loss and log-loss.
     try_parameters: {"temperature_range": 0.0}
-    title: "Right class, wrong confidence"
-    intro: "Two classifiers can make equally good yes/no decisions while one routinely sounds more certain. Here each provider’s probabilities are stretched or compressed on the log-odds scale."
-    example: "For example, doubling the log odds turns 75% into 90%. Both reports predict the same class, so accuracy cannot detect the change. Log loss can, especially when the confident answer is wrong."
-    mechanism: Providers first report calibrated binary evidence. Distinct positive multipliers then stretch or shrink their log odds, preserving class decisions.
-    use: "Set the temperature range to zero to remove the distortion, then increase it while monitoring log loss and the reliability plot."
-    oracle: Undo each multiplier and accumulate detector likelihood ratios. The historical endpoint at temperature_range = 1 retains its original clipping behavior for reproducibility.
+    try_label: "Calibrated control (temperature_range=0.0)"
+    sweep:
+      param: temperature_range
+      values: [0.0, 0.25, 0.5, 0.75, 1.0]
+      xlabel: "Temperature spread exponent"
+
   multiclass_committee:
+    title: Multiclass Committee
+    subtitle: Independent multiclass classifiers combining evidence across $C$ symmetric classes.
+    challenge: >
+      Extends the stationary independent baseline to $C$ classes. Base models receive independent Gaussian logit
+      perturbations around a boost on the true class. Because averaging probability vectors dampens sharp consensus
+      across multiple models, multiplicative aggregation in log space achieves substantially lower Brier loss
+      and sharper calibration than simple averaging.
+    model: |
+      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ and set the separation scale $s = \Phi^{-1}(\text{accuracy})\sqrt{2}$, where $\Phi^{-1}$ is the inverse standard normal CDF. For each model $m \in \{1,\dots,K\}$ and class $c \in \{0,\dots,C-1\}$, form noisy logits using the indicator $\mathbb{1}[c = Y]$ and apply softmax:
+
+      $$
+      z_{m,c} = s\,\mathbb{1}[c = Y] + \varepsilon_{m,c}, \quad \varepsilon_{m,c} \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1),
+      \qquad p_{m,c} = \frac{e^{z_{m,c}}}{\sum_{c'=0}^{C-1} e^{z_{m,c'}}}.
+      $$
+    roles:
+      - ["`m0` … `m7`", "Conditionally independent, symmetric $C$-class classifiers ($K = 8$, $C = 5$ by default)."]
+    oracle: |
+      The Gaussian class posterior combines centred log probabilities proportionally to signal strength $s$:
+
+      $$
+      q^\star_c(\mathbf{p}) \propto \exp\!\left(s \sum_{m=1}^{K} \log p_{m,c}\right).
+      $$
+    oracle_kind: exact
+    primary_knobs: ["k", "n_classes", "accuracy"]
+    intervention_note: >
+      Vary `k` or `n_classes` to verify multiclass scaling before moving to correlated or confused multiclass
+      pools such as `saturated` and `similar_classes_38`.
     try_parameters: {"k": 2}
-    title: "Combining independent clues about several classes"
-    intro: "Several providers each give a probability for every class. They observe independent noisy clues about the same true class."
-    example: "Two providers can both favor class A but have different runners-up. Agreement on A across independent observations can make the joint answer more decisive than the arithmetic mean of their probability vectors."
-    mechanism: Draw a uniform class label. Independent Gaussian logit vectors boost the correct class before the providers report normalized probabilities.
-    use: "Start here when testing multiclass fusion. Increase the number of providers before moving on to settings with shared errors or particular pairs of confusable classes."
-    oracle: Combine the independent Gaussian logits via a strength-weighted product of reported class probabilities, normalized across the classes.
-  similar_classes_38:
-    try_parameters: {"deviation_mix": 1.0}
-    title: "When models confuse classes 3 and 8"
-    intro: "Three models classify ten synthetic categories. For a true 3 the generator moves the strongest wrong-class score toward 8. For a true 8 it moves that score toward 3."
-    example: "Consider a true 3 for which a model gives class 3 a probability of 0.45. Swapping the scores of two wrong classes leaves that 0.45 intact. It changes which alternative the model proposes. If all three models make 8 the plausible alternative, a fusion method can learn something from that pattern."
-    mechanism: Three providers classify ten synthetic classes. On affected rows, classes 3 and 8 share each other as the injected destination at defaults. This uses simulated reports with no images.
-    use: "Increase the share of provider-specific destinations. Look at errors for 3 and 8 separately because a change concentrated in two classes can be small in the overall score."
-    oracle: No provider-conditioned oracle is exposed. The injected confusion matrix specifies one mechanism, while the observed scores also depend on difficulty, shared noise, temperature and voting.
-  rare_specialist:
-    try_parameters: {"region_prevalence": 0.02}
-    title: "A model worth listening to on rare cases"
-    intro: "A generalist helps everywhere. A specialist helps in one region and guesses elsewhere. A third report gives a noisy clue about whether the case is in that region."
-    example: "At the default settings about one in ten cases belongs to the specialist’s region. A global ranking mostly measures how the specialist behaves on the other nine. Its usefulness on the rare cases can disappear in that average."
-    mechanism: A stable generalist, a regional specialist and a noisy routing cue report binary scores. The specialist is at chance outside its region.
-    use: "Vary the region frequency and the cue accuracy separately. Those changes test different problems: seeing enough specialist cases and recognizing them when they occur."
-    oracle: Sum the binary vote likelihoods over the unobserved region using the observed cue.
+    try_label: "Two models (k=2)"
+    sweep:
+      param: k
+      values: [2, 4, 6, 8, 12]
+      xlabel: "Pool size (k)"
+
+  threshold_asymmetry:
+    title: Threshold Asymmetry
+    subtitle: Equal skill binary models operating at distinct precision and recall points under class imbalance.
+    challenge: >
+      Models practical ensembles whose members were trained with different loss functions or class weights (such as
+      cross entropy alongside focal or Tversky objectives on imbalanced detection tasks). All six base models carry
+      identical underlying discrimination, yet each reports probabilities shifted by a distinct additive logit
+      intercept. Averaging raw probabilities suffers from nonlinear sigmoid distortion across opposite offsets and
+      from a nonzero common shift, while ranking methods such as Top-N discard equally informative shifted models
+      whose standalone Brier loss looks inflated.
+    model: |
+      Draw $Y \sim \operatorname{Bernoulli}(\pi)$ with positive prevalence $\pi = \text{positive\_prevalence} = 0.15$ and prior logit $\ell_0 = \log(\pi / (1 - \pi))$. Set signal strength $s = \Phi^{-1}(\text{accuracy})$, where $\Phi^{-1}$ is the standard normal quantile function. For each base model $m \in \{0, \dots, K-1\}$, draw independent noise $\varepsilon_m \sim \mathcal{N}(0, 1)$, form the latent score $t_m = (2Y - 1)s + \varepsilon_m$, and report
+
+      $$
+      \ell_m = \ell_0 + 2 s t_m + b_m, \qquad p_m(1) = \sigma(\ell_m),
+      $$
+
+      where $\sigma(z) = (1 + e^{-z})^{-1}$ is the logistic sigmoid and the model intercepts $b_m$ are evenly spaced across $[-\text{bias\_spread}, +\text{bias\_spread}]$ plus $\text{bias\_shift}$.
+    roles:
+      - ["`model_0`, `model_1`", "Conservative detectors operating with higher precision and lower recall at threshold $0.5$."]
+      - ["`model_2` … `model_5`", "Progressively more liberal detectors operating with higher recall and lower precision at threshold $0.5$."]
+    oracle: |
+      Recover each model's logit $\ell_m = \log p_m(1) - \log p_m(0)$, subtract its known operating offset $b_m$ and the shared prior $\ell_0$, and sum the resulting independent log likelihood ratios:
+
+      $$
+      \operatorname{logit}\bigl(q^\star(\mathbf{p})\bigr) = \ell_0 + \sum_{m=0}^{K-1} (\ell_m - \ell_0 - b_m).
+      $$
+    oracle_kind: exact
+    primary_knobs: ["bias_spread", "bias_shift", "positive_prevalence"]
+    intervention_note: >
+      Set `bias_spread=0.0` and `bias_shift=0.0` to verify the calibrated independent control, then widen
+      `bias_spread` or shift `bias_shift` to separate probability averaging and pruning from intercept aware
+      combination in logit space.
+    try_parameters: {"bias_spread": 0.0, "bias_shift": 0.0}
+    try_label: "Zero bias calibrated control"
+    sweep:
+      param: bias_spread
+      values: [0.0, 0.75, 1.5, 2.25, 3.0]
+      xlabel: "Half width of logit intercept spread (bias_spread)"
+
+  # =========================================================================
+  # 2. POOL SELECTION
+  # =========================================================================
+  deadweight:
+    title: Deadweight Noise
+    subtitle: Informative classifiers diluted by noise models independent of the label and centred near 0.5.
+    challenge: >
+      Isolates the penalty of uniform pooling when a model pool contains uninformative members. Four calibrated
+      models carry genuine signal while six noise models emit probabilities near 0.5 that are independent of the
+      label. Unweighted averaging shrinks joint confidence toward 0.5, whereas pruning by individual rank (`Top-N`)
+      or regularised weighting easily separates signal from noise.
+    model: |
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$. The first $K_{\text{good}} = \text{n\_good}$ models follow the calibrated Gaussian detector law with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). The remaining $K_{\text{bad}} = \text{n\_bad}$ models emit noise scores independent of $Y$:
+
+      $$
+      p_m = \sigma(\varepsilon_m), \qquad \varepsilon_m \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 0.3^2).
+      $$
+    roles:
+      - ["`good0` … `good3`", "Calibrated binary classifiers with independent errors ($82\\%$ accuracy)."]
+      - ["`bad0` … `bad5`", "Noise models independent of $Y$, clustered tightly around $0.5$."]
+    oracle: |
+      Because noise models carry zero log-likelihood ratio with respect to $Y$, the Bayes posterior sums log-odds over the informative subset only:
+
+      $$
+      q^\star(\mathbf{p}) = \sigma\!\left(\sum_{m=1}^{K_{\text{good}}} \operatorname{logit}(p_m)\right).
+      $$
+    oracle_kind: exact
+    primary_knobs: ["n_bad", "n_good"]
+    intervention_note: >
+      Hold `n_good=4` fixed and sweep `n_bad` from `0` to `24` to measure how rapidly unweighted averaging
+      degrades while sparse or learned selectors remain close to the oracle floor.
+    try_parameters: {"n_bad": 0}
+    try_label: "Clean pool (n_bad=0)"
+    sweep:
+      param: n_bad
+      values: [0, 3, 6, 12, 24]
+      xlabel: "Number of uninformative models (n_bad)"
+
+  needle:
+    title: Needle in a Haystack
+    subtitle: Three informative classifiers buried inside 97 noise distractors.
+    challenge: >
+      Stresses pool selection in wide candidate sets and exposes selection overfitting. Only 3 of 100 base models
+      observe the label; the remaining 97 emit random noise. On small fitting sets, unregularised or dense combiners
+      fit spurious weights to dozens of noise columns, inflating variance and inference cost, whereas parsimonious
+      selectors must recover the sparse three-model support without overfitting.
+    model: |
+      Identical generative law to `deadweight`, scaled to a wide pool with $K_{\text{good}} = 3$ calibrated detectors ($\text{accuracy} = 0.80$) and $K_{\text{bad}} = 97$ noise models independent of $Y$, where $p_m = \sigma(\varepsilon_m)$ with $\varepsilon_m \sim \mathcal{N}(0, 0.3^2)$.
+    roles:
+      - ["`good0` … `good2`", "Three conditionally independent calibrated models ($80\\%$ accuracy)."]
+      - ["`bad0` … `bad96`", "Ninety-seven noise distractors independent of $Y$."]
+    oracle: |
+      Sum of log-odds restricted to the three informative models:
+
+      $$
+      q^\star(\mathbf{p}) = \sigma\!\left(\sum_{m=1}^{3} \operatorname{logit}(p_m)\right).
+      $$
+    oracle_kind: exact
+    primary_knobs: ["n_bad", "n_good"]
+    intervention_note: >
+      Fix `n_good=3` and vary either `n_bad` (pool width) or `n_per_split` (fitting sample size) to quantify
+      the regime where dense stacking starts overfitting distractors. Always ignore model IDs during fitting.
+    try_parameters: {"n_bad": 7}
+    try_label: "Compact pool of 10 models (n_bad=7)"
+    sweep:
+      param: n_bad
+      values: [3, 10, 30, 60, 97]
+      xlabel: "Number of distractor models (n_bad)"
+
   redundant_pool:
+    title: Redundant Pool
+    subtitle: A Bayes-optimal anchor surrounded by conditionally redundant candidates, paired with a matched positive control.
+    challenge: >
+      Directly measures the risk of false discoveries during ensemble search. In the default null arm, one anonymous
+      anchor model already emits the exact conditional probability of the positive class; fifteen candidate models
+      are constructed to look marginally plausible while contributing zero conditional information beyond the anchor.
+      Setting `positive_control=True` grants genuine signal to exactly one candidate while keeping its marginal
+      distribution given the anchor identical, separating conservative abstention from genuine statistical power.
+    model: |
+      Draw the anchor score $P_0 \sim \operatorname{Beta}(2, 2)$ and label $Y \sim \operatorname{Bernoulli}(P_0)$. Let $q = \text{candidate\_accuracy}$ and define the marginal vote probability $m(P_0) = P_0 q + (1 - P_0)(1 - q)$. For each candidate $j \in \{1,\dots,K_{\text{cand}}\}$, draw a binary vote $V_j \in \{0, 1\}$ and report its Bayesian update $P_j$:
+
+      $$
+      V_j \sim \begin{cases}
+        \operatorname{Bernoulli}(q Y + (1-q)(1-Y)) & \text{if } j=1 \text{ and positive control is active,} \\
+        \operatorname{Bernoulli}(m(P_0)) & \text{otherwise,}
+      \end{cases}
+      \qquad
+      P_j = \frac{P_0\, L(V_j)}{P_0\, L(V_j) + (1-P_0)(1 - L(V_j))},
+      $$
+
+      where $L(1) = q$ and $L(0) = 1 - q$. All $K_{\text{cand}} + 1$ columns are anonymously permuted by `role_seed`.
+    roles:
+      - ["`model_0` … `model_15`", "One hidden calibrated anchor and 15 anonymous candidates (with at most one genuinely informative member when `positive_control=True`)."]
+    oracle: |
+      In the null arm (`positive_control=False`), the oracle returns the anchor $P_0$ unchanged.
+      In the positive arm (`positive_control=True`), the informed candidate already incorporates both $P_0$ and
+      its own likelihood ratio, so the oracle equals that candidate's prediction $P_{j^\star}$.
+    oracle_kind: exact
+    primary_knobs: ["positive_control", "n_candidates"]
+    intervention_note: >
+      Always pair the null arm (`positive_control=False`) with the matched signal arm (`positive_control=True`)
+      at the same `n_candidates` and `role_seed`: a rule that never leaves the anchor passes the null test
+      trivially but fails the positive control.
     try_parameters: {"positive_control": true}
-    title: "Finding apparent improvements by chance"
-    intro: "One anchor model already gives the true positive probability in the default setting. Other candidates can resemble the label on the fitting examples, but they add no information once you know the anchor score."
-    example: "Suppose one of fifteen candidates beats the anchor on a small fitting set. The benchmark lets you check whether that apparent gain survives a fresh draw. A separate control gives exactly one candidate genuinely useful information."
-    mechanism: An informative anchor is joined by anonymous candidates. The null candidates add no conditional label information. The positive control introduces one informed candidate.
-    use: "Grow the candidate pool with the positive control off and then turn it on. A good selection method should avoid false discoveries and still find a real improvement."
-    oracle: Return the anchor posterior in the null arm. In the positive arm, return the informed candidate’s report, which already incorporates the anchor posterior and the extra vote likelihood.
-  environment_shortcut:
-    try_parameters: {"test_mix": [0.8, 0.1, 0.1]}
-    title: "A shortcut that changes between environments"
-    intro: "One model is equally reliable everywhere. A second one tends to agree with the label in one environment, guesses in another, and tends to give the opposite answer in a third."
-    example: "The default fit set draws 80% of its cases from the aligned environment. The test set draws 80% from the reversed one. A method can learn the shortcut accurately on fit and still suffer on test."
-    mechanism: A stable vote and a shortcut vote predict the binary label. The shortcut can align with, ignore or oppose the label in three environments. Fit and test mix those environments differently.
-    use: "First use identical environment proportions on both splits. Then change only the test mixture to measure the effect of the shift."
-    oracle: Condition on the two reports and average over the current split’s environment mixture. The target mixture is known to the generator.
-  selective_fallback:
-    try_parameters: {"mechanism": "random"}
-    title: "What does a report of 50% mean?"
-    intro: "A fallible model sometimes returns 50% because it is unavailable. It can also return 50% when it is available but uncertain. A second model always gives a report."
-    example: "If fallback happens mostly on difficult cases, a 50% report carries information about the difficulty of the case. If it happens at random, the same number has a different interpretation."
-    mechanism: A reference provider and a fallible provider see the same task. The fallible provider may output a neutral fallback, also used by genuinely uncertain reports. Fallback can depend on hidden difficulty.
-    use: "Keep the fallback rate fixed and change which rows receive it. Then expose the availability flag to see how much uncertainty came from the two meanings of 50%."
-    oracle: Marginalize latent difficulty and unavailable or genuinely neutral states consistent with the reports. If the availability flag is exposed, condition on it as well.
-  cloned_shortcut:
-    try_parameters: {"test_reversal_probability": 0.0}
-    title: "Six votes can come from one shortcut"
-    intro: "Two models provide stable evidence. Six others follow a shortcut. On a cloned row all six shortcut models repeat one vote, and at deployment their votes can reverse together."
-    example: "At the default settings a six-to-two majority can reflect a single shared observation. A method that trusts the majority during fitting is especially exposed when the shortcut changes direction."
-    mechanism: Two stable reports compete with six shortcut reports that can share a common vote. At test time the common shortcut can reverse.
-    use: "Vary cloning and test reversal independently. Turning off reversal tests the effect of repeated evidence even when the shortcut keeps its direction."
-    oracle: Use split-specific likelihoods for the stable and joint shortcut votes. Treat repeated votes as dependent observations.
-  rare_shortcut_noise:
-    try_parameters: {"region_test": 0.05, "shortcut_test": 1.0, "provider_noise_test": 0.0}
-    title: "When the useful exception grows and the shortcut fades"
-    intro: "A specialist helps on a small set of cases, while another model reports a shortcut. Both can look predictive during fitting for quite different reasons."
-    example: "With default settings the specialist region grows from 5% of fit examples to 50% of test examples. Meanwhile the shortcut goes from active on every fit row to inactive on every test row, and the generalist and specialist votes also get noisier."
-    mechanism: A generalist, regional specialist, region cue and shortcut report votes. The split settings independently change regional prevalence, shortcut activity, provider sign flips and observed-label noise.
-    use: "Start by matching all fit and test settings. Then change region frequency, shortcut activity, provider noise or label noise one at a time before combining them."
-    oracle: Enumerate all 16 vote patterns, compute clean-label likelihoods and integrate the configured label flip to obtain the observed-label posterior for each split.
+    try_label: "Positive control enabled (one informative candidate)"
+    sweep:
+      param: n_candidates
+      values: [1, 5, 15, 31, 63]
+      xlabel: "Number of redundant candidates (n_candidates)"
+
   stratified_pool:
+    title: Stratified Pool
+    subtitle: Selection overfitting on finite samples despite exact stratification by class and difficulty.
+    challenge: >
+      Demonstrates that adaptive fusion methods can lose to simple averaging even when fitting and test splits
+      are identically distributed and perfectly stratified by both label and score amplitude. The true posterior
+      interpolates between the pool mean and a single slightly stronger model (`specialization`). When that
+      specialisation is weak, expressive searches incur selection variance that outweighs their bias reduction.
+    model: |
+      Each instance belongs to one of two score amplitude strata $a \in \{0.15, 0.35\}$. Eight symmetric binary predictions take values $p_m \in \{0.5 - a,\; 0.5 + a\}$ across the $2^8 \times 2 = 512$ distinct configurations. Conditional on $\mathbf{p}$, the true positive probability mixes the arithmetic mean $\bar{p}$ with model 0 using weight $\alpha = \text{specialization}$:
+
+      $$
+      q^\star(\mathbf{p}) = (1 - \alpha)\,\bar{p} + \alpha\, p_0,
+      \qquad \bar{p} = \frac{1}{8}\sum_{m=0}^{7} p_m.
+      $$
+
+      Both splits are stratified equally across the four `(amplitude, Y)` cells while preserving the exact population marginal.
+    roles:
+      - ["`provider_0`", "Designated model receiving extra convex weight $\\alpha$ in the true posterior."]
+      - ["`provider_1` … `provider_7`", "Seven symmetric models contributing equally through the pool mean."]
+    oracle: |
+      Exact linear probability mixture over the finite support:
+
+      $$
+      q^\star(\mathbf{p}) = (1 - \alpha)\,\frac{1}{8}\sum_{m=0}^{7} p_m + \alpha\, p_0.
+      $$
+    oracle_kind: exact
+    primary_knobs: ["specialization"]
+    intervention_note: >
+      Sweep `specialization` from `0.0` (exact null where simple averaging is Bayes-optimal) to `1.0` to trace
+      the crossover point at which learned weighting or structural search justifies its estimation variance.
     try_parameters: {"specialization": 0.0}
-    title: "Can selection overfit even when the splits are balanced?"
-    intro: "Eight models report binary scores. Both splits balance labels and evidence strengths by construction. One provider can receive extra weight in the rule that generates the label."
-    example: "If the mean report is 0.50, provider 0 reports 0.85 and specialization is 0.25, the true event probability is **0.5875**. With specialization at zero the mean itself is exactly right."
-    mechanism: Eight symmetric providers report one of two evidence strengths. Fit and test both stratify by strength and observed label. Provider 0 can contribute extra signal beyond the mean.
-    use: "Set specialization to zero and vary the fit size. Any improvement over the mean on the fitting rows then has a known explanation to check against fresh test rows."
-    oracle: Interpolate the mean of all eight reports with provider 0 using specialization. The generator exposes the full finite support.
+    try_label: "Symmetric null (specialization=0.0)"
+    sweep:
+      param: specialization
+      values: [0.0, 0.1, 0.25, 0.5, 0.75, 1.0]
+      xlabel: "Specialization weight on model 0"
+
+  # =========================================================================
+  # 3. ERROR DEPENDENCE
+  # =========================================================================
+  saturated:
+    title: Saturated Pool
+    subtitle: Six accurate multiclass models sharing nearly identical logit noise.
+    challenge: >
+      Tests parsimony and the principle of doing no harm in a redundant pool of strong models. Six 4-class
+      classifiers each achieve roughly 95% accuracy but share 95% of their Gaussian logit noise (`corr=0.95`),
+      leaving negligible headroom above a single strong model. Complex fusion rules should neither degrade
+      calibration nor pay the inference cost of retaining all six redundant models when one or two suffice.
+    model: |
+      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$, let $\mathbf{e}_Y \in \{0, 1\}^C$ be the one-hot basis vector for class $Y$, and let $s = \Phi^{-1}(\text{accuracy})\sqrt{2}$. Draw a shared noise vector $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise vectors $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ (where $I_C$ is the $C \times C$ identity matrix), combined with shared variance weight $\rho = \text{corr}$:
+
+      $$
+      \mathbf{z}_m = s\,\mathbf{e}_Y + \sqrt{\rho}\,\boldsymbol{\eta} + \sqrt{1-\rho}\,\boldsymbol{\varepsilon}_m,
+      \qquad \mathbf{p}_m = \operatorname{softmax}(\mathbf{z}_m).
+      $$
+    roles:
+      - ["`m0` … `m5`", "Six strong, nearly redundant 4-class models ($95\\%$ accuracy, $\\rho = 0.95$ shared logit noise)."]
+    oracle: |
+      The multiclass Gaussian posterior rescales the pooled centred log probabilities to discount the shared noise variance:
+
+      $$
+      q^\star_c(\mathbf{p}) \propto \exp\!\left(\frac{s}{1 + (K-1)\rho} \sum_{m=1}^{K} \log p_{m,c}\right).
+      $$
+    oracle_kind: exact
+    primary_knobs: ["corr", "k"]
+    intervention_note: >
+      Lower `corr` from `0.95` to `0.20` while keeping marginal accuracy constant to contrast a saturated pool
+      against a genuinely diverse multiclass ensemble.
+    try_parameters: {"corr": 0.2}
+    try_label: "Low shared noise (corr=0.2)"
+    sweep:
+      param: corr
+      values: [0.0, 0.3, 0.6, 0.8, 0.95]
+      xlabel: "Shared logit noise correlation (corr)"
+
+  correlated:
+    title: Correlated Block
+    subtitle: Eight models with correlated errors outvoting two independent models of equal marginal accuracy.
+    challenge: >
+      Exposes the failure of unweighted averaging and selection by individual accuracy (`Top-N`) under correlated
+      errors. All ten base models share the exact same 75% marginal accuracy, so no individual metric can distinguish
+      them. However, eight models share a common noise source (correlation 0.85) while two observe independent errors;
+      naive averaging counts the redundant block four times too heavily.
+    model: |
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$, signal $\mu = (2Y - 1)\,s$ with $s = \Phi^{-1}(\text{accuracy})$, a shared block disturbance $\eta \sim \mathcal{N}(0, 1)$, and independent noise $\varepsilon_m \sim \mathcal{N}(0, 1)$. With block correlation $\rho = \text{corr}$ and pool size $K = n_{\text{block}} + n_{\text{diverse}}$, latent readings satisfy:
+
+      $$
+      t_m = \begin{cases}
+        \mu + \sqrt{\rho}\,\eta + \sqrt{1-\rho}\,\varepsilon_m & m \in \{0,\dots,n_{\text{block}}-1\}, \\
+        \mu + \varepsilon_m & m \in \{n_{\text{block}},\dots,K-1\},
+      \end{cases}
+      \qquad p_m = \sigma(2 s\, t_m),
+      $$
+
+      yielding a block-diagonal class-conditional noise covariance $\Sigma$ with pairwise correlation $\rho$ inside the block and $0$ outside.
+    roles:
+      - ["`block0` … `block7`", "Eight models sharing a common noise component ($\\rho = 0.85$, identical $75\\%$ marginal accuracy)."]
+      - ["`diverse0`, `diverse1`", "Two models with independent errors and the same $75\\%$ marginal accuracy."]
+    oracle: |
+      The linear Gaussian discriminant weights the log-odds of each model by the inverse noise covariance $\Sigma^{-1}$ (with $\mathbf{1}$ denoting the all-ones vector), heavily discounting the correlated block:
+
+      $$
+      q^\star(\mathbf{p}) = \sigma\!\left(\mathbf{1}^\top \Sigma^{-1} \operatorname{logit}(\mathbf{p})\right).
+      $$
+    oracle_kind: exact
+    primary_knobs: ["corr", "n_block", "n_diverse"]
+    intervention_note: >
+      Sweep `corr` from `0.0` (identical to an independent committee) to `0.95` while holding marginal accuracy
+      fixed to isolate the exact penalty of ignoring error covariance across models.
+    try_parameters: {"corr": 0.0}
+    try_label: "Independent control (corr=0.0)"
+    sweep:
+      param: corr
+      values: [0.0, 0.25, 0.5, 0.7, 0.85, 0.95]
+      xlabel: "Error correlation within the block (corr)"
+
+  calibrated_suppressor:
+    title: Calibrated Suppressor
+    subtitle: Two individually calibrated models where strong noise correlation makes the optimal joint weight negative.
+    challenge: >
+      Provides a sharp counterexample to fusion methods restricted to nonnegative weights or convex combinations
+      (such as probability averaging, simplex weighting, and monotone operators). Both base models are individually
+      calibrated and informative, yet because they share positively correlated Gaussian noise with unequal signal
+      strengths, the weaker model acts as a noise reference that must be *subtracted* whenever the correlation
+      exceeds 0.5 (Kahn, 2004).
+    model: |
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and sample correlated Gaussian log-odds $\mathbf{z} = (z_0, z_1)^\top$ with noise standard deviations $2$ and $1$, correlation $\rho = \text{corr} \in (-1, 1)$, and covariance matrix $\Sigma = \begin{pmatrix} 4 & 2\rho \\ 2\rho & 1 \end{pmatrix}$:
+
+      $$
+      \mathbf{z} \mid Y \sim \mathcal{N}\!\left((2Y - 1)\,\tfrac{1}{2}\operatorname{diag}(\Sigma),\; \Sigma\right),
+      \qquad p_m = \sigma(z_m).
+      $$
+
+      Setting each class mean to $\pm\tfrac{1}{2}\Sigma_{mm}$ guarantees exact marginal calibration $\Pr(Y = 1 \mid p_m) = p_m$ for every $\rho \in (-1, 1)$.
+    roles:
+      - ["`source_0`", "Stronger calibrated base model (logit noise std. dev. $2$)."]
+      - ["`source_1`", "Weaker calibrated base model (logit noise std. dev. $1$) sharing noise correlation $\\rho$ with `source_0`."]
+    oracle: |
+      The exact Gaussian log-likelihood ratio is linear in logits with closed-form weights $\mathbf{w} = (w_0, w_1)^\top = \Sigma^{-1}\operatorname{diag}(\Sigma)$:
+
+      $$
+      q^\star(\mathbf{p}) = \sigma\!\left(\frac{1 - \rho/2}{1 - \rho^2}\,\operatorname{logit}(p_0) + \frac{1 - 2\rho}{1 - \rho^2}\,\operatorname{logit}(p_1)\right).
+      $$
+
+      Whenever $\rho > 0.5$, the optimal weight $w_1$ on `source_1` becomes strictly negative (at the default $\rho = 0.85$: $w_0 \approx +2.07,\; w_1 \approx -2.52$).
+    oracle_kind: exact
+    primary_knobs: ["corr"]
+    intervention_note: >
+      Sweep `corr` across the sign change threshold $\rho = 0.5$ (from `0.0` to `0.92`). Below $0.5$, nonnegative
+      weights suffice; above $0.5$, any method unable to assign negative coefficients incurs an irreducible bias gap.
+    try_parameters: {"corr": 0.0}
+    try_label: "Independent control (corr=0.0)"
+    sweep:
+      param: corr
+      values: [0.0, 0.25, 0.5, 0.7, 0.85, 0.92]
+      xlabel: "Noise correlation (corr)"
+
+  polarity_fault:
+    title: Polarity Fault
+    subtitle: One accurate sensor that intermittently reverses sign alongside six correlated stable models.
+    challenge: >
+      Tests robustness to sensor faults that reverse the sign of evidence and therefore cannot be handled by
+      linear logit combination. The unstable model is the single strongest classifier (95% accuracy when intact),
+      but flips polarity at rate `fault_rate`. Under a linear logit rule, an extreme flipped score overwhelms
+      the entire stable committee; the Bayes posterior instead *saturates* (bounds) the log-odds contribution
+      of the faulty sensor.
+    model: |
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and seven Gaussian readings $t_m = (2Y - 1)\,s_m + \varepsilon_m$, where $s_m = \Phi^{-1}(a_m)$ corresponds to nominal accuracies $(0.95,\, 0.85,\, 0.82,\, 0.79,\, 0.77,\, 0.73,\, 0.68)$. The six stable models ($m = 1, \dots, 6$) share pairwise noise correlation $\rho = \text{correlation}$, forming correlation matrix $\Sigma_{\text{stable}}$ with strength vector $\mathbf{s}_{\text{stable}} = (s_1, \dots, s_6)^\top$. Model $0$ is independent of the block, but with probability $\delta = \text{fault\_rate}$ its reading is negated ($t_0 \leftarrow -t_0$). Each model reports $p_m = \sigma(2 s_m t_m)$.
+    roles:
+      - ["`unstable`", "Strong detector ($95\\%$ intact accuracy) subject to random polarity flips at rate $\\delta = 0.10$."]
+      - ["`stable_1` … `stable_6`", "Six reliable detectors of decreasing accuracy ($85\\%$ down to $68\\%$) sharing noise correlation $\\rho = 0.65$."]
+    oracle: |
+      The stable block contributes its inverse-covariance Gaussian log-odds, while the sign-flip mixture bounds the log-likelihood ratio of the unstable sensor to $\pm \log\!\left(\frac{1-\delta}{\delta}\right)$ (equal to $\pm 2.20$ at $\delta = 0.10$):
+
+      $$
+      q^\star(\mathbf{p}) = \sigma\!\left(
+        \log\frac{(1-\delta)p_0 + \delta(1-p_0)}{(1-\delta)(1-p_0) + \delta p_0}
+        + \sum_{m=1}^{6} w_m \operatorname{logit}(p_m)
+      \right),
+      $$
+
+      where $w_m = (\Sigma_{\text{stable}}^{-1}\mathbf{s}_{\text{stable}})_m / s_m$.
+    oracle_kind: exact
+    primary_knobs: ["fault_rate", "correlation"]
+    intervention_note: >
+      Compare `fault_rate=0.0` (pure Gaussian linear optimum) against `fault_rate=0.10`–`0.35` to measure how
+      linear logit stacking degrades when extreme scores can originate from polarity inversions.
+    try_parameters: {"fault_rate": 0.0}
+    try_label: "Fault-free control (fault_rate=0.0)"
+    sweep:
+      param: fault_rate
+      values: [0.0, 0.05, 0.1, 0.2, 0.35, 0.5]
+      xlabel: "Polarity flip rate (fault_rate)"
+
+  similar_classes_38:
+    title: Similar Classes 3 ↔ 8
+    subtitle: Ten-class pool with a targeted confusion between classes 3 and 8.
+    challenge: >
+      Probes whether a multiclass fusion method can exploit off-diagonal confusion structure rather than combining
+      each class channel independently. Three heterogeneous base models classify ten synthetic classes; on affected
+      instances of class 3 (or 8), each model swaps its largest incorrect class probability into class 8 (or 3),
+      preserving the probability assigned to the true class while creating a signature across classes that full
+      multinomial stacking can learn.
+    model: |
+      Built atop `shared_confusion_panel` with $C = 10$ classes, three heterogeneous base models (continuous, 31 votes, and 7 votes), `strength=1.0`, and symmetric confusion target $3 \leftrightarrow 8$. For each instance with $Y \in \{3, 8\}$, each model swaps its largest incorrect class probability into the paired class (with probability $1 - \text{deviation\_mix}$) or into a destination class $j$ private to model $j \in \{0, 1, 2\}$ (with probability `deviation_mix`), leaving $p_{j,Y}$ and the sorted probability multiset unchanged.
+    roles:
+      - ["`provider_0`", "Strongest continuous 10-class model (strength $1.0$, temperature $1.5$)."]
+      - ["`provider_1`", "Intermediate discrete model reporting proportions over $31$ votes (strength $0.9$)."]
+      - ["`provider_2`", "Coarse discrete model reporting proportions over $7$ votes (strength $0.8$)."]
+    oracle: |
+      No closed-form Bayes posterior conditioned on the predicted probabilities is exposed in `Dataset` because
+      latent instance difficulty, shared Gaussian logit noise, and multinomial vote quantisation interact jointly.
+      Evaluate against held-out test labels overall and restricted to classes 3 and 8.
+    oracle_kind: none
+    primary_knobs: ["deviation_mix"]
+    intervention_note: >
+      Compare `deviation_mix=0.0` (all three models share the 3 ↔ 8 confusion) with `deviation_mix=1.0`
+      (private wrong destinations for each model) and inspect Brier loss on classes 3 and 8, where gains from
+      cross-class stacking concentrate.
+    try_parameters: {"deviation_mix": 1.0}
+    try_label: "Private confusions per model (deviation_mix=1.0)"
+    sweep:
+      param: deviation_mix
+      values: [0.0, 0.25, 0.5, 0.75, 1.0]
+      xlabel: "Share of private confusions (deviation_mix)"
+
+  difficulty_correlation:
+    title: Difficulty Linked Correlation
+    subtitle: Latent difficulty switches between independent easy rows and strongly correlated hard rows, exposing a nonlinear gap beyond all linear logit rules.
+    challenge: >
+      In stationary error correlation scenarios, a single constant covariance matrix governs every row, so a linear
+      combiner in logit space remains optimal. Here the correlation regime is latent and varies by instance: easy
+      rows draw independent errors across all six base models, whereas hard rows share a strong common noise factor
+      ($\rho = 0.92$). The difficulty indicator is unobserved, yet the dispersion of the base predictions within each
+      row reveals it. Eerily unanimous agreement among models signals a correlated hard row rather than six
+      independent confirmations, so every linear combiner becomes overconfident on hard rows while nonlinear methods
+      can dampen confidence selectively using cross model spread.
+    model: |
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and latent difficulty $H \sim \operatorname{Bernoulli}(\pi_H)$ with $\pi_H = \text{hard\_fraction} = 0.45$. Set $s_0 = \Phi^{-1}(\text{easy\_accuracy})$ and $s_1 = \Phi^{-1}(\text{hard\_accuracy})$, where $\Phi^{-1}$ is the standard normal quantile function. Conditional on $(Y, H)$, draw latent scores $\mathbf{t} \in \mathbb{R}^K$ from
+
+      $$
+      \mathbf{t} \mid (Y, H = 0) \sim \mathcal{N}\bigl((2Y - 1)s_0 \mathbf{1},\; I_K\bigr), \qquad
+      \mathbf{t} \mid (Y, H = 1) \sim \mathcal{N}\bigl((2Y - 1)s_1 \mathbf{1},\; (1 - \rho) I_K + \rho \mathbf{1}\mathbf{1}^\top\bigr),
+      $$
+
+      where $\rho = \text{hard\_corr} = 0.92$. Each base model reports $p_m(1) = \sigma(2 \bar{s}\, t_m)$ with fixed scale $\bar{s} = \sqrt{(1 - \pi_H)s_0^2 + \pi_H s_1^2}$, keeping the mapping invertible without leaking $H$.
+    roles:
+      - ["`model_0` … `model_5`", "Six exchangeable binary models whose errors are independent on easy instances ($85\\%$ accuracy) and strongly correlated on hard instances ($65\\%$ accuracy, $\\rho = 0.92$)."]
+    oracle: |
+      Invert $\mathbf{t}$ from the observed logits via $t_m = \operatorname{logit}(p_m(1)) / (2\bar{s})$ and compute the two sufficient statistics: the row mean $\bar{t} = \frac{1}{K}\sum_m t_m$ and the sum of squared deviations $S^2 = \sum_m (t_m - \bar{t})^2$. Marginalising $H \in \{0, 1\}$ gives the exact Gaussian mixture posterior
+
+      $$
+      q^\star(Y = 1 \mid \mathbf{p}) = \frac{\sum_{h \in \{0, 1\}} \Pr(H = h)\, f_h(\bar{t}, S^2 \mid Y = 1)}{\sum_{y \in \{0, 1\}} \sum_{h \in \{0, 1\}} \Pr(H = h)\, f_h(\bar{t}, S^2 \mid Y = y)},
+      $$
+
+      where $\log f_h(\bar{t}, S^2 \mid Y = y) = -\tfrac{1}{2}\bigl[\log(1 + (K-1)\rho_h) + (K-1)\log(1-\rho_h) + \frac{K(\bar{t} - (2y-1)s_h)^2}{1+(K-1)\rho_h} + \frac{S^2}{1-\rho_h}\bigr]$ with $\rho_0 = 0$ and $\rho_1 = \rho$. Because $S^2$ enters quadratically inside the mixture weights, no linear function of logits can match $q^\star$.
+    oracle_kind: exact
+    primary_knobs: ["hard_corr", "hard_fraction", "hard_accuracy"]
+    intervention_note: >
+      Set `hard_corr=0.0` to collapse the correlation difference between easy and hard rows (making linear logit
+      stacking nearly optimal), then raise `hard_corr` toward `0.97` to widen the nonlinear dispersion gap.
+    try_parameters: {"hard_corr": 0.0}
+    try_label: "Independent hard rows (hard_corr=0.0)"
+    sweep:
+      param: hard_corr
+      values: [0.0, 0.4, 0.7, 0.85, 0.95]
+      xlabel: "Shared error correlation on hard rows (hard_corr)"
+
+  # =========================================================================
+  # 4. STRUCTURED RULES
+  # =========================================================================
+  hardveto:
+    title: Hard Veto
+    subtitle: Conjunctive label ($Y = \text{presence} \land \text{safe}$) requiring a veto gate over false alarms.
+    challenge: >
+      Isolates multiplicative conjunction between two distinct groups of detectors: three models detect signal
+      presence and three detect whether the case is safe. A high presence score must be vetoed whenever safety
+      fails. Because linear averaging trades high presence off against low safety, it predicts roughly 0.5 on
+      unsafe alarms where the true probability is near zero; min-like or multiplicative gates recover the veto.
+    model: |
+      Draw independent latent bits $A, B \sim \operatorname{Bernoulli}(0.5)$ representing presence ($A$) and safety ($B$), and set $Y = A \land B$. Each condition is observed by `rep` $= 3$ conditionally independent calibrated Gaussian detectors: $p_{A,i}$ with `acc_detect` $= 0.85$ and $p_{B,i}$ with `acc_veto` $= 0.88$. Optional `positive_prevalence` and `decisive_fraction` reweight the Boolean pattern prior.
+    roles:
+      - ["`detect0` … `detect2`", "Replicate detectors observing the latent presence condition $A$ ($85\\%$ accuracy)."]
+      - ["`veto0` … `veto2`", "Replicate detectors observing the latent safety condition $B$ ($88\\%$ accuracy)."]
+    oracle: |
+      Aggregate the replicate detectors of each condition via log-odds summation to form $\hat{p}_A$ and $\hat{p}_B$; under the default prior of independent bits, the Bayes posterior is their product:
+
+      $$
+      q^\star(\mathbf{p}) = \hat{p}_A \cdot \hat{p}_B,
+      \qquad \hat{p}_A = \sigma\!\left(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{A,i})\right),
+      \quad \hat{p}_B = \sigma\!\left(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{B,i})\right).
+      $$
+
+      When prevalence or decisive fraction controls are active, the oracle integrates detector likelihoods over the reweighted Boolean state prior.
+    oracle_kind: exact
+    decisive: "Negative instance where presence holds but safety fails ($A = 1,\\; B = 0$)."
+    primary_knobs: ["decisive_fraction", "acc_veto", "rep"]
+    intervention_note: >
+      Increase `decisive_fraction` (for example, to `0.80`) to concentrate negative examples on unsafe false
+      alarms ($A=1, B=0$), sharply exposing any fusion method that lacks a conjunctive veto.
+    try_parameters: {"decisive_fraction": 0.8}
+    try_label: "Veto-heavy negatives (decisive_fraction=0.8)"
+    sweep:
+      param: decisive_fraction
+      values: [0.1, 0.33, 0.5, 0.7, 0.9]
+      xlabel: "Share of decisive unsafe alarms (decisive_fraction)"
+
+  hardrescue:
+    title: Hard Rescue
+    subtitle: Disjunctive label ($Y = C_1 \lor \dots \lor C_d$) where a single firing condition suffices.
+    challenge: >
+      The dual of `hardveto`: a positive outcome occurs if *any* of $d$ latent conditions holds, each monitored
+      by replicate detectors. When only one condition fires, probability averaging dilutes its strong positive
+      signal across the remaining inactive groups, whereas max-like or noisy-OR fusion preserves the rescue.
+    model: |
+      Draw $d = \text{n\_detect}$ independent latent bits $C_1, \dots, C_d \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigvee_{j=1}^{d} C_j$. Each condition $C_j$ is observed by `rep` $= 2$ conditionally independent calibrated detectors $p_{j,i}$ of accuracy $0.88$.
+    roles:
+      - ["`c0_d0`, `c0_d1`", "Replicate detectors for latent trigger condition $C_1$."]
+      - ["`c1_d0`, `c1_d1`", "Replicate detectors for latent trigger condition $C_2$."]
+      - ["`c2_d0`, `c2_d1`", "Replicate detectors for latent trigger condition $C_3$."]
+    oracle: |
+      Form each condition posterior $\hat{p}_j = \sigma\!\bigl(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{j,i})\bigr)$ by summing its replicate log-odds; under independent bits, Bayes' rule gives the noisy-OR:
+
+      $$
+      q^\star(\mathbf{p}) = 1 - \prod_{j=1}^{d} (1 - \hat{p}_j).
+      $$
+    oracle_kind: exact
+    decisive: "Positive instance triggered by exactly one active condition ($\\sum_{j=1}^{d} C_j = 1$)."
+    primary_knobs: ["decisive_fraction", "n_detect"]
+    intervention_note: >
+      Increase `decisive_fraction` or `n_detect` to amplify positives triggered by a single condition, where
+      averaging suffers severe dilution.
+    try_parameters: {"decisive_fraction": 0.8}
+    try_label: "Single-condition positives (decisive_fraction=0.8)"
+    sweep:
+      param: decisive_fraction
+      values: [0.1, 0.3, 0.5, 0.7, 0.9]
+      xlabel: "Share of single-trigger positives (decisive_fraction)"
+
+  weakest_link:
+    title: Weakest Link
+    subtitle: Conjunction of $m$ conditions ($Y = \bigwedge_{j=1}^m C_j$) where any single failed link breaks the chain.
+    challenge: >
+      Generalises `hardveto` to a conjunction of $m$ conditions (default $m = 4$, 8 detectors). The positive class
+      occupies a single corner of the $m$-dimensional hypercube, and linear boundaries cannot prevent $m-1$ strong
+      links from compensating for one failed link. Increasing $m$ probes both nonlinear expressivity and search depth.
+    model: |
+      Draw $m$ independent latent bits $C_1, \dots, C_m \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigwedge_{j=1}^{m} C_j$. Each link $C_j$ is observed by `rep` $= 2$ calibrated detectors $p_{j,i}$ ($\text{accuracy} = 0.85$).
+    roles:
+      - ["`link0_d0` … `link3_d1`", "Pairs of replicate detectors observing each of the $m = 4$ required chain links."]
+    oracle: |
+      Product of the $m$ condition posteriors across links under independent bits:
+
+      $$
+      q^\star(\mathbf{p}) = \prod_{j=1}^{m} \hat{p}_j,
+      \qquad \hat{p}_j = \sigma\!\left(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{j,i})\right).
+      $$
+    oracle_kind: exact
+    decisive: "Negative instance in which exactly one of the $m$ links fails ($\\sum_{j=1}^{m} C_j = m - 1$)."
+    primary_knobs: ["m", "decisive_fraction"]
+    intervention_note: >
+      Increase chain length `m` from `2` to `6` to watch additive models fall progressively farther behind
+      conjunctive or min-based fusion rules.
+    try_parameters: {"m": 2}
+    try_label: "Chain of two links (m=2)"
+    sweep:
+      param: m
+      values: [2, 3, 4, 5, 6]
+      xlabel: "Required chain length (m)"
+
+  two_pathways:
+    title: Two Pathways
+    subtitle: Disjunctive normal form $Y = (A \land B) \lor (C \land D)$, provably not linearly separable.
+    challenge: >
+      The canonical compositional benchmark of FusionBench. Because the positive region is the union of two
+      disjoint conjunctions in distinct coordinates, no hyperplane in probability or logit space can separate
+      the true combinations $(A \land B)$ and $(C \land D)$ from mixed pairs such as $(A \land C)$. Reaching the
+      oracle requires a depth-2 alternating composition (such as $\max(\min(A, B), \min(C, D))$ or noisy-OR of products).
+    model: |
+      Draw four independent latent bits $A, B, C, D \sim \operatorname{Bernoulli}(0.5)$ and set $Y = (A \land B) \lor (C \land D)$. Each bit $v \in \{A, B, C, D\}$ is observed by `rep` $= 3$ independent calibrated detectors $p_{v,i}$ with $\text{accuracy} = 0.90$ (12 base models total).
+    roles:
+      - ["`a_d0` … `a_d2`", "Three replicate detectors for condition $A$ (pathway 1)."]
+      - ["`b_d0` … `b_d2`", "Three replicate detectors for condition $B$ (pathway 1)."]
+      - ["`c_d0` … `c_d2`", "Three replicate detectors for condition $C$ (pathway 2)."]
+      - ["`d_d0` … `d_d2`", "Three replicate detectors for condition $D$ (pathway 2)."]
+    oracle: |
+      Combine the replicate detectors for each condition $v \in \{A, B, C, D\}$ via $\hat{p}_v = \sigma\!\bigl(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{v,i})\bigr)$, then apply noisy-OR over the two pathway products:
+
+      $$
+      q^\star(\mathbf{p}) = 1 - \bigl(1 - \hat{p}_A \hat{p}_B\bigr)\bigl(1 - \hat{p}_C \hat{p}_D\bigr).
+      $$
+    oracle_kind: exact
+    decisive: "Positive instance satisfied exclusively via the second pathway ($C \\land D = 1$ while $A \\land B = 0$)."
+    primary_knobs: ["decisive_fraction", "accuracy", "rep"]
+    intervention_note: >
+      Lower `decisive_fraction` (for example, to `0.05`) to make the second pathway rare during fitting and test
+      whether structural search still recovers both branches rather than collapsing onto $A \land B$ alone.
+    try_parameters: {"decisive_fraction": 0.05}
+    try_label: "Rare second pathway (decisive_fraction=0.05)"
+    sweep:
+      param: accuracy
+      values: [0.65, 0.75, 0.82, 0.90, 0.95]
+      xlabel: "Individual detector accuracy"
+
+  parity:
+    title: Parity / XOR
+    subtitle: Non-monotone interaction $Y = C_1 \oplus C_2$ where every base model has zero marginal correlation with $Y$.
+    challenge: >
+      An explicit boundary case that defeats *both* linear stacking and monotone ensemble operators
+      (`mean`, `min`, `max`, weighted averages). Because the two latent bits are balanced and independent, every
+      individual detector has 50% marginal accuracy on the target label: individual ranking (`Top-N`) is blind,
+      and any monotone fusion function collapses near the 0.5 prior. Only non-monotone interaction models can solve it.
+    model: |
+      Draw independent bits $C_1, C_2 \sim \operatorname{Bernoulli}(0.5)$ and set $Y = C_1 \oplus C_2$ (exclusive OR). Each bit $j \in \{1, 2\}$ is observed by `rep` $= 2$ independent calibrated detectors $p_{j,i}$ (accuracy $0.92$ by default; $C_2$ can be weakened independently via `second_accuracy`).
+    roles:
+      - ["`c0_d0`, `c0_d1`", "Replicate detectors for the first latent bit $C_1$."]
+      - ["`c1_d0`, `c1_d1`", "Replicate detectors for the second latent bit $C_2$."]
+    oracle: |
+      Aggregate each bit's replicate detectors via $\hat{p}_j = \sigma\!\bigl(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{j,i})\bigr)$. The exact XOR posterior is non-monotone in both arguments:
+
+      $$
+      q^\star(\mathbf{p}) = \hat{p}_1(1 - \hat{p}_2) + (1 - \hat{p}_1)\hat{p}_2.
+      $$
+    oracle_kind: exact
+    primary_knobs: ["second_accuracy", "accuracy"]
+    intervention_note: >
+      Degrade `second_accuracy` toward `0.5` to verify how cleanly a non-monotone combiner tracks the exact
+      information ceiling (at `second_accuracy=0.5`, $Y$ becomes completely unpredictable regardless of $C_1$).
+    try_parameters: {"second_accuracy": 0.55}
+    try_label: "Weak second bit (second_accuracy=0.55)"
+    sweep:
+      param: second_accuracy
+      values: [0.5, 0.6, 0.7, 0.8, 0.92]
+      xlabel: "Accuracy of detectors for the second bit"
+
+  compound:
+    title: Compound Gate
+    subtitle: Mixed disjunction and veto $Y = (\text{core} \lor \text{rescue}) \land \text{safe}$ requiring nested structure.
+    challenge: >
+      Combines three distinct ensemble roles in one rule: a moderate core detector group, a precise rescue group,
+      and an overriding safety veto. A rescue signal should raise the prediction *only* when the safety check
+      passes; flat linear combinations cannot respect this asymmetric interaction between rescue and veto.
+    model: |
+      Draw independent latent bits $C_{\text{core}}, C_{\text{rescue}}, C_{\text{safe}} \sim \operatorname{Bernoulli}(0.5)$ and set $Y = (C_{\text{core}} \lor C_{\text{rescue}}) \land C_{\text{safe}}$. Each condition is observed by `rep` $= 3$ independent calibrated detectors with accuracies $(0.78,\, 0.90,\, 0.90)$ respectively.
+    roles:
+      - ["`core0` … `core2`", "Detectors for the core condition ($78\\%$ accuracy)."]
+      - ["`rescue0` … `rescue2`", "Backup rescue detectors ($90\\%$ accuracy)."]
+      - ["`safe0` … `safe2`", "Safety veto detectors ($90\\%$ accuracy)."]
+    oracle: |
+      Aggregate each condition's replicate detectors via log-odds summation to obtain $\hat{p}_{\text{core}}, \hat{p}_{\text{rescue}}, \hat{p}_{\text{safe}}$, then nest the noisy-OR of core and rescue inside the safety product:
+
+      $$
+      q^\star(\mathbf{p}) = \Bigl(1 - (1 - \hat{p}_{\text{core}})(1 - \hat{p}_{\text{rescue}})\Bigr)\,\hat{p}_{\text{safe}}.
+      $$
+    oracle_kind: exact
+    decisive: "Positive instance rescued solely by the backup condition ($C_{\\text{core}} = 0,\\; C_{\\text{rescue}} = 1,\\; C_{\\text{safe}} = 1$)."
+    primary_knobs: ["decisive_fraction", "acc_rescue", "acc_safe"]
+    intervention_note: >
+      Vary `decisive_fraction` to control how often the rescue branch is decisive during fitting, while checking
+      separately whether unsafe rescued cases are properly vetoed.
+    try_parameters: {"decisive_fraction": 0.1}
+    try_label: "Rare rescue cases (decisive_fraction=0.1)"
+    sweep:
+      param: decisive_fraction
+      values: [0.05, 0.2, 0.33, 0.6, 0.85]
+      xlabel: "Share of rescue-only positives (decisive_fraction)"
+
+  native_switch:
+    title: Far-from-Cutoff Switch
+    subtitle: Confidence switch selecting whichever of two anonymous models lies farther from $27/64$.
+    challenge: >
+      Directly probes whether a fusion method can discover an exact piecewise switching operator hidden among
+      four distractors, separating *search* difficulty from *expressivity* for threshold routing architectures
+      (such as OKAPI's `FAR_THRESHOLD` node). Linear stacking can only fit a smooth monotone surface across the
+      switching discontinuity.
+    model: |
+      Draw six anonymous scores $p_0, \dots, p_5 \stackrel{\text{i.i.d.}}{\sim} \operatorname{Uniform}\{1/64, \dots, 63/64\}$. Two hidden indices $(A, B)$ chosen by `role_seed` determine the positive class probability with cutoff threshold $\tau = 27/64 \approx 0.4219$ and interpolation weight $\lambda = \text{mixing}$ (default $0.0$):
+
+      $$
+      f_{\text{far}}(a, b) = \begin{cases}
+        a & \text{if } |a - \tau| \ge |b - \tau|, \\
+        b & \text{otherwise,}
+      \end{cases}
+      \qquad
+      q^\star(\mathbf{p}) = (1 - \lambda)\, f_{\text{far}}(p_A, p_B) + \lambda\, \sigma\!\bigl(0.2 + 0.7\operatorname{logit}(p_A) + 0.7\operatorname{logit}(p_B)\bigr).
+      $$
+    roles:
+      - ["`p0` … `p5`", "Six anonymous score columns: two hidden switch operands $(A, B)$ plus four pure distractors."]
+    oracle: |
+      Exact conditional probability $q^\star(\mathbf{p})$ above; at `mixing=0.0`, it equals $f_{\text{far}}(p_A, p_B)$
+      exactly, attaining zero excess Brier for any method that recovers the exact switch and threshold.
+    oracle_kind: exact
+    primary_knobs: ["mixing", "material_fraction"]
+    intervention_note: >
+      Sweep `mixing` from `0.0` (pure discontinuous switch) to `1.0` (additive logit control) on identical inputs
+      to watch the exact crossover between threshold switching methods and logistic stacking.
+    try_parameters: {"mixing": 1.0}
+    try_label: "Additive logit control (mixing=1.0)"
+    sweep:
+      param: mixing
+      values: [0.0, 0.25, 0.5, 0.75, 1.0]
+      xlabel: "Additive logit mixing weight (mixing)"
+
+  native_close_switch:
+    title: Close-to-Cutoff Switch
+    subtitle: Reversed confidence switch selecting whichever of two anonymous models lies closer to $37/64$.
+    challenge: >
+      Paired companion to `native_switch` on the exact same anonymous six-column score space, reversing the
+      switching direction and shifting the cutoff to $37/64 \approx 0.5781$. Instead of trusting the more
+      extreme opinion, the label follows the more conservative score closer to the cutoff, testing whether a
+      method can learn *both* switching polarities rather than relying on an extreme confidence heuristic.
+    model: |
+      Identical grid of six columns and `role_seed` assignment to `native_switch`, with cutoff threshold $\tau = 37/64 \approx 0.5781$, interpolation weight $\lambda = \text{mixing}$, and reversed selection rule:
+
+      $$
+      f_{\text{close}}(a, b) = \begin{cases}
+        a & \text{if } |a - \tau| \le |b - \tau|, \\
+        b & \text{otherwise,}
+      \end{cases}
+      \qquad
+      q^\star(\mathbf{p}) = (1 - \lambda)\, f_{\text{close}}(p_A, p_B) + \lambda\, \sigma\!\bigl(0.2 + 0.7\operatorname{logit}(p_A) + 0.7\operatorname{logit}(p_B)\bigr).
+      $$
+    roles:
+      - ["`p0` … `p5`", "Six anonymous score columns: two hidden switch operands $(A, B)$ plus four pure distractors."]
+    oracle: |
+      Exact conditional probability $q^\star(\mathbf{p})$ above, equalling $f_{\text{close}}(p_A, p_B)$ at `mixing=0.0`.
+    oracle_kind: exact
+    primary_knobs: ["mixing", "material_fraction"]
+    intervention_note: >
+      Evaluate alongside `native_switch` at the same `seed` and `role_seed`: both tasks share identical base
+      inputs, cleanly separating operator direction coverage from feature selection.
+    try_parameters: {"mixing": 1.0}
+    try_label: "Additive logit control (mixing=1.0)"
+    sweep:
+      param: mixing
+      values: [0.0, 0.25, 0.5, 0.75, 1.0]
+      xlabel: "Additive logit mixing weight (mixing)"
+
+  compositional_switch:
+    title: Compositional Min-Max
+    subtitle: Planted lattice rule $\max(\min(p_A, p_B), \min(p_C, p_D))$ among anonymous scores.
+    challenge: >
+      Provides a direct probe of compositional lattice discovery (alternating `min` and `max`) in anonymous score
+      space, paired with a matched additive logit control on identical inputs (`law="logit"`). Half of the
+      instances are drawn from extreme corner configurations where individual operands govern the output,
+      isolating whether search can assemble all four roles into the right nested tree.
+    model: |
+      Six anonymous columns $p_0, \dots, p_5$ are drawn with probability `corner_probability` $= 0.5$ from extreme corners $\{1/64,\, 63/64\}$ and otherwise uniformly from $\{1/64, \dots, 63/64\}$. Four hidden roles $(A, B, C, D)$ selected by `role_seed` define the conditional label probability:
+
+      $$
+      q^\star(\mathbf{p}) = \begin{cases}
+        \max\!\bigl(\min(p_A, p_B),\; \min(p_C, p_D)\bigr) & \text{if } \text{law} = \text{"composition"}, \\
+        \sigma\!\bigl(0.2 + 0.7\operatorname{logit}(p_A) + 0.7\operatorname{logit}(p_B)\bigr) & \text{if } \text{law} = \text{"logit"}.
+      \end{cases}
+      $$
+    roles:
+      - ["`p0` … `p5`", "Six anonymous score columns: four active lattice operands $(A, B, C, D)$ and two distractors."]
+    oracle: |
+      Evaluates $\max(\min(p_A, p_B), \min(p_C, p_D))$ under `law="composition"` or the paired additive logit
+      formula under `law="logit"`.
+    oracle_kind: exact
+    primary_knobs: ["law", "corner_probability"]
+    intervention_note: >
+      Toggle `law` between `"composition"` and `"logit"` at the same `seed` to compare compositional and linear
+      methods on the exact same inputs; vary `corner_probability` to control how often decisive corner
+      combinations occur.
+    try_parameters: {"law": "logit"}
+    try_label: "Paired additive logit control (law='logit')"
+    sweep:
+      param: corner_probability
+      values: [0.0, 0.25, 0.5, 0.75, 1.0]
+      xlabel: "Corner sampling probability"
+
+  # =========================================================================
+  # 5. CONTEXT ROUTING
+  # =========================================================================
+  gated_experts:
+    title: Gated Experts
+    subtitle: Mixture of experts where a marginally uninformative selector indicates which expert to trust.
+    challenge: >
+      Isolates conditional context routing (Jacobs et al., 1991). The `selector` model predicts a hidden region
+      indicator that is independent of the target label, so `selector` has **50% marginal accuracy** and poor
+      standalone Brier loss. Yet without it, the two experts cancel each other out because each predicts random
+      noise outside its own region. Marginal model filters and fixed linear combiners fail completely.
+    model: |
+      Draw independent latent region $Z \sim \operatorname{Bernoulli}(0.5)$, label $Y \sim \operatorname{Bernoulli}(0.5)$, and independent distractor bits $R_A, R_B \sim \operatorname{Bernoulli}(0.5)$. Three calibrated Gaussian detectors report probabilities $(p_S, p_A, p_B)$:
+
+      $$
+      p_S \text{ detects } Z \text{ (acc. } 0.92\text{)}, \qquad
+      p_A \text{ detects } \begin{cases} Y & Z=0 \\ R_A & Z=1 \end{cases}, \qquad
+      p_B \text{ detects } \begin{cases} R_B & Z=0 \\ Y & Z=1 \end{cases} \text{ (acc. } 0.90\text{)}.
+      $$
+    roles:
+      - ["`selector`", "Noisy region indicator ($92\\%$ accuracy on $Z$, zero marginal accuracy on $Y$)."]
+      - ["`expert_a`", "Specialist accurate ($90\\%$) when $Z = 0$; predicts an independent distractor when $Z = 1$."]
+      - ["`expert_b`", "Specialist accurate ($90\\%$) when $Z = 1$; predicts an independent distractor when $Z = 0$."]
+    oracle: |
+      Convex mixture weighted for each instance by the region probability $p_S$ from the selector:
+
+      $$
+      q^\star(\mathbf{p}) = (1 - p_S)\, p_A + p_S\, p_B.
+      $$
+    oracle_kind: exact
+    primary_knobs: ["acc_select", "acc_expert"]
+    intervention_note: >
+      Sweep `acc_select` from `0.50` (unidentifiable region) to `0.96` while holding `acc_expert` fixed to
+      measure how smoothly a fusion method exploits uncertain routing evidence.
+    try_parameters: {"acc_select": 0.55}
+    try_label: "Weak selector (acc_select=0.55)"
+    sweep:
+      param: acc_select
+      values: [0.5, 0.65, 0.78, 0.88, 0.96]
+      xlabel: "Selector accuracy (acc_select)"
+
+  rare_specialist:
+    title: Rare Specialist
+    subtitle: A strong regional specialist active on only 10% of instances, paired with a noisy routing cue.
+    challenge: >
+      Combines context routing with severe subpopulation scarcity. Because the specialist operates at chance on
+      90% of instances, its global accuracy (around 54%) and standalone Brier loss look dismal next to the 75%
+      generalist. Global model selection (`Top-N`) discards it outright, and fixed linear weights cannot activate
+      it selectively when `routing_cue` fires.
+    model: |
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and region indicator $R \sim \operatorname{Bernoulli}(\pi_R)$ with prevalence $\pi_R = \text{region\_prevalence} = 0.10$. Three binary votes $(g, s, c) \in \{0, 1\}^3$ are drawn independently given $(Y, R)$:
+
+      * `generalist` ($g$): matches $Y$ with accuracy $a_G = 0.75$ (reports $0.75$ or $0.25$);
+      * `specialist` ($s$): matches $Y$ with accuracy $0.5 + R \cdot \Delta_S$, where $\Delta_S = \text{specialist\_gain} = 0.40$ ($90\%$ inside its region, $50\%$ outside; reports $0.75$ or $0.25$);
+      * `routing_cue` ($c$): matches $R$ with accuracy $a_C = 0.85$ (reports $0.75$ or $0.25$).
+    roles:
+      - ["`generalist`", "Moderate classifier ($75\\%$ accuracy) active uniformly across all instances."]
+      - ["`specialist`", "Accurate specialist ($90\\%$) on the $10\\%$ active region; random guessing elsewhere."]
+      - ["`routing_cue`", "Noisy indicator ($85\\%$ accuracy) of whether the specialist region is active."]
+    oracle: |
+      Marginalise the unobserved region $R \in \{0, 1\}$ conditional on the routing cue vote $c$ and specialist vote $s$, then combine with the generalist likelihood $\Pr(g \mid Y = y)$ via Bayes' rule:
+
+      $$
+      \Pr(s, c \mid Y=y) = \pi_R \Pr(c \mid R=1)\Pr(s \mid Y=y, R=1) + \tfrac{1}{2}(1-\pi_R)\Pr(c \mid R=0).
+      $$
+    oracle_kind: exact
+    primary_knobs: ["region_prevalence", "cue_accuracy", "specialist_gain"]
+    intervention_note: >
+      Vary `region_prevalence` (sample scarcity) and `cue_accuracy` (routing observability) separately to
+      distinguish insufficient exposure to rare cases from inability to learn conditional routing.
+    try_parameters: {"region_prevalence": 0.02}
+    try_label: "Very rare specialist region (2%)"
+    sweep:
+      param: region_prevalence
+      values: [0.02, 0.05, 0.1, 0.25, 0.5]
+      xlabel: "Prevalence of the specialist region"
+
+  selective_fallback:
+    title: Selective Fallback
+    subtitle: Ambiguous neutral predictions ($0.5$) caused either by abstention on difficult cases or genuine uncertainty.
+    challenge: >
+      Models practical abstention and silent fallback in heterogeneous model pools. A stronger fallible model
+      outputs `0.5` both when genuinely uncertain and when unavailable. Under `mechanism="difficulty"`,
+      unavailability concentrates on hard instances where the backup reference model is also much less accurate
+      (60% vs. 82%). Consequently, observing `0.5` carries hidden information about instance difficulty and should
+      attenuate confidence in the reference model itself.
+    model: |
+      Each split assigns exact quotas of difficult instances ($H \in \{0,1\}$, `hard_fraction` $= 0.30$) and fallbacks ($F \in \{0,1\}$, `fallback_rate` $= 0.25$). Under `mechanism="difficulty"`, fallbacks occupy the hardest instances first; under `mechanism="random"`, $F$ is independent of $H$.
+
+      * `reference`: accuracy $0.82$ (easy) or $0.60$ (hard), reporting $\{0.25, 0.75\}$.
+      * `fallible`: accuracy $0.94$ (easy) or $0.72$ (hard), reporting $\{0.15, 0.85\}$, replaced by $0.5$ whenever unavailable ($F = 1$) or genuinely neutral (`neutral_rate` $= 0.20$).
+      * Optional `available` column (`expose_flag=True`): binary availability indicator $1 - F$.
+    roles:
+      - ["`reference`", "Backup classifier that is always available ($82\\%$ accuracy on easy cases, $60\\%$ on hard cases)."]
+      - ["`fallible`", "Stronger classifier ($94\\%$ easy, $72\\%$ hard) emitting $0.5$ on fallback or genuine uncertainty."]
+      - ["`available` (opt.)", "Appended when `expose_flag=True` to distinguish fallback from genuine uncertainty."]
+    oracle: |
+      Exact joint marginalisation over latent difficulty $H \in \{0, 1\}$ and availability $F \in \{0, 1\}$ using
+      the known quota design and observed scores (and `available` when exposed). When `fallible` outputs $0.5$
+      under fallback driven by difficulty, the posterior shrinks the confidence of `reference` toward $0.5$.
+    oracle_kind: exact
+    primary_knobs: ["mechanism", "expose_flag", "fallback_rate"]
+    intervention_note: >
+      Compare `mechanism="difficulty"` against `mechanism="random"` at fixed `fallback_rate=0.25`, then enable
+      `expose_flag=True` to measure how much of the loss gap stems from conflating abstention with uncertainty.
+    try_parameters: {"mechanism": "random"}
+    try_label: "Random fallback control (mechanism='random')"
+    sweep:
+      param: fallback_rate
+      values: [0.0, 0.1, 0.25, 0.4, 0.6]
+      xlabel: "Fallback rate"
+
+  class_specialist:
+    title: Class Specialist Pool
+    subtitle: Multiclass pool pairing moderate generalists with one dedicated specialist for each class.
+    challenge: >
+      Tests whether a fusion method can route evidence by class rather than assigning a single scalar weight to each
+      base model. Two moderate generalists cover all six classes, while six dedicated specialists each recognise
+      one class accurately and output isotropic noise on the remaining five classes. Because every specialist scores
+      poorly on global accuracy and overall Brier loss, ranking methods such as Top-N and Caruana selection discard
+      all six specialists, and uniform averaging dilutes each specialist across the whole pool. Only combiners that
+      weight individual class channels can exploit the specialists alongside the generalists.
+    model: |
+      Draw $Y \sim \operatorname{Uniform}\{0, \dots, C-1\}$ with $C = 6$ classes. Draw independent standard normal noise $\varepsilon_{m,c} \sim \mathcal{N}(0, 1)$ for every model $m$ and class $c$, and compute $p_m = \operatorname{softmax}(z_m)$ from
+
+      $$
+      z_{g, c} = s_{\text{gen}}\,\mathbb{1}[c = Y] + \varepsilon_{g, c}, \qquad
+      z_{\text{spec}_r, c} = s_{\text{spec}}\,\mathbb{1}[Y = r \land c = r] + \varepsilon_{\text{spec}_r, c},
+      $$
+
+      for generalists $g \in \{0, \dots, k_{\text{gen}}-1\}$ with $s_{\text{gen}} = \text{generalist\_strength} = 1.6$ and specialists $r \in \{0, \dots, C-1\}$ with $s_{\text{spec}} = \text{specialist\_strength} = 3.2$.
+    roles:
+      - ["`generalist_0`, `generalist_1`", "Moderate multiclass models informative across all six classes."]
+      - ["`specialist_0` … `specialist_5`", "Dedicated specialists: `specialist_r` detects class $r$ strongly when $Y = r$ and emits isotropic noise on all other classes."]
+    oracle: |
+      Let $\tilde{z}_{m, c} = \log p_{m, c} - \frac{1}{C}\sum_{c'=0}^{C-1}\log p_{m, c'}$ denote the centered log probability of model $m$ on class $c$. Because the quadratic norm term cancels identically across all $C$ classes, the exact Bayes posterior combines the generalists across every class with each specialist on its dedicated channel:
+
+      $$
+      q^\star_y(\mathbf{p}) \propto \exp\!\left(s_{\text{gen}}\sum_{g=0}^{k_{\text{gen}}-1}\tilde{z}_{g, y} + s_{\text{spec}}\,\tilde{z}_{\text{spec}_y, y}\right).
+      $$
+    oracle_kind: exact
+    primary_knobs: ["specialist_strength", "generalist_strength", "n_classes"]
+    intervention_note: >
+      Set `specialist_strength=0.0` to reduce all specialists to pure noise (so global pruning matches the oracle),
+      then increase `specialist_strength` to test channel specific routing against scalar model selection.
+    try_parameters: {"specialist_strength": 0.0}
+    try_label: "Uninformative specialists (specialist_strength=0.0)"
+    sweep:
+      param: specialist_strength
+      values: [0.0, 1.2, 2.4, 3.2, 4.2]
+      xlabel: "Specialist logit signal (specialist_strength)"
+
+  # =========================================================================
+  # 6. TRANSFER & SHIFT
+  # =========================================================================
+  environment_shortcut:
+    title: Environment Shortcut
+    subtitle: A spurious shortcut accurate in training environments that reverses polarity at deployment.
+    challenge: >
+      Minimal stress test with two models for shifts in spurious correlations. During fitting, the `shortcut`
+      model appears far superior to the `stable` model (80% aligned environment, giving roughly 82% effective
+      fit accuracy versus 75%). On the test split, the environment mixture flips to 80% reversed, causing any
+      method that relied on the shortcut to suffer severe reversal while the invariant model holds steady.
+    model: |
+      In each split, draw $Y \sim \operatorname{Bernoulli}(0.5)$ and latent environment $E \in \{0, 1, 2\}$ according to the mixture vector $\boldsymbol{\pi} = (\pi_0, \pi_1, \pi_2)$, equal to `fit_mix` $= (0.8, 0.1, 0.1)$ on fit and `test_mix` $= (0.1, 0.1, 0.8)$ on test:
+
+      * `stable`: matches $Y$ with accuracy $a_S = 0.75$ across all environments, reporting $p_{\text{stable}}(y) \in \{0.25, 0.75\}$.
+      * `shortcut`: emits binary vote $\hat{y}_H \in \{0, 1\}$ matching $Y$ with accuracy $a_H = 0.90$ ($E = 0$, aligned), $0.50$ ($E = 1$, random), or $1 - a_H = 0.10$ ($E = 2$, reversed), always reporting nominal confidence $\{0.10, 0.90\}$.
+    roles:
+      - ["`stable`", "Invariant base model ($75\\%$ accuracy in both fit and test splits)."]
+      - ["`shortcut`", "Environment-dependent model ($90\\%$ aligned in training, reversing to $10\\%$ at test)."]
+    oracle: |
+      Bayes posterior for each split conditioning on its known environment mixture $\boldsymbol{\pi}$, whose marginalised shortcut accuracy is $q_{\text{split}} = \pi_0 a_H + 0.5\pi_1 + \pi_2(1 - a_H)$:
+
+      $$
+      q^\star_{\text{split}}(y \mid \mathbf{p}) \propto p_{\text{stable}}(y)\cdot q_{\text{split}}^{\,\mathbb{1}[\hat{y}_H=y]} (1 - q_{\text{split}})^{\,\mathbb{1}[\hat{y}_H \neq y]}.
+      $$
+
+      Because a fusion method fitted only on the training split cannot observe the future `test_mix`, compare methods against both the split oracle and the invariant `stable` baseline.
+    oracle_kind: exact
+    primary_knobs: ["test_mix", "fit_mix", "stable_only"]
+    intervention_note: >
+      First match `test_mix=fit_mix` as a stationary control, then shift mass from the aligned to the reversed
+      environment to map worst-case transfer regret for each method.
+    try_parameters: {"test_mix": [0.8, 0.1, 0.1]}
+    try_label: "Stationary control (test_mix=fit_mix)"
+
+  cloned_shortcut:
+    title: Cloned Shortcut
+    subtitle: Six cloned shortcut models forming a fragile majority against two independent stable models.
+    challenge: >
+      Couples amplification by majority voting with shortcut reversal on the test split. Six shortcut models copy
+      a single underlying vote (`clone_probability=1.0`), creating an illusory 6-to-2 consensus during fitting that
+      reverses together on test instances (`test_reversal_probability=1.0`). Even simple averaging is overwhelmed by
+      the six cloned votes, while learned combiners fitted on the training split invert even more severely.
+    model: |
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$, two independent stable votes (`stable_accuracy` $= 0.75$), and six shortcut votes (`shortcut_accuracy` $= 0.80$). With probability `clone_probability`, all six shortcut models copy the first shortcut vote; on test instances, with probability `test_reversal_probability`, all six shortcut votes flip sign simultaneously.
+    roles:
+      - ["`stable_0`, `stable_1`", "Two independent base models invariant to shift ($75\\%$ accuracy)."]
+      - ["`shortcut_0` … `shortcut_5`", "Six shortcut models sharing one cloned vote that reverses on the test split."]
+    oracle: |
+      Integrates over the latent cloning event and reversal rate of each split given the observed counts of
+      positive stable and shortcut votes. As in `environment_shortcut`, the test oracle knows the target reversal
+      law, whereas an invariant combiner must rely on the two stable models.
+    oracle_kind: exact
+    primary_knobs: ["test_reversal_probability", "clone_probability"]
+    intervention_note: >
+      Factorially cross `clone_probability` (0 vs. 1) with `test_reversal_probability` (0 vs. 1) to separate the
+      cost of counting cloned votes from the cost of polarity reversal at deployment.
+    try_parameters: {"test_reversal_probability": 0.0}
+    try_label: "No reversal on test (test_reversal_probability=0.0)"
+    sweep:
+      param: test_reversal_probability
+      values: [0.0, 0.25, 0.5, 0.75, 1.0]
+      xlabel: "Test shortcut reversal probability"
+
+  rare_shortcut_noise:
+    title: Rare Specialist & Shortcut Shift
+    subtitle: Deployment shift combining rare region growth, a vanishing shortcut, model noise, and label noise.
+    challenge: >
+      A factorial stress test separating four realistic causes of transfer failure inside a compact discrete pool
+      with 16 possible vote patterns. At defaults, the specialist region expands tenfold from fit (5%) to test (50%),
+      an initially 90%-accurate shortcut degrades into random noise on test instances, and the generalist and specialist
+      suffer 20% deployment vote flips. Methods that rely on the shortcut collapse on the test split even when they
+      appear strong on training rows.
+    model: |
+      Four binary vote columns (`generalist`, `specialist`, `routing_cue`, `shortcut`) over $2^4 = 16$ discrete patterns, with independent fit and test controls for region prevalence ($\pi_{\text{fit}} = 0.05 \to \pi_{\text{test}} = 0.50$), shortcut activity ($1.0 \to 0.0$, where active means $90\%$ accurate and inactive means $50\%$), symmetric vote flip noise on the generalist and specialist ($\eta_{\text{fit}} = 0.0 \to \eta_{\text{test}} = 0.20$), and symmetric noise on the observed labels ($0.0 \to 0.0$). The routing cue identifies the specialist region cleanly, and the specialist reaches $95\%$ clean accuracy inside its region.
+    roles:
+      - ["`generalist`", "Baseline classifier ($75\\%$ clean accuracy; subject to deployment noise $\\eta_{\\text{test}} = 0.20$)."]
+      - ["`specialist`", "Expert ($95\\%$ clean accuracy inside the active region, random outside; grows from $5\\%$ to $50\\%$ at test)."]
+      - ["`routing_cue`", "Exact indicator of the specialist region."]
+      - ["`shortcut`", "Strong training shortcut ($90\\%$ active in fit) that degrades to pure chance at test."]
+    oracle: |
+      Exact enumeration over all 16 vote patterns using the configured parameters of each split (including label
+      noise), exposed via `support(split)` as well as `fit_oracle` and `test_oracle`.
+    oracle_kind: exact
+    primary_knobs: ["shortcut_test", "region_test", "provider_noise_test", "label_noise_fit"]
+    intervention_note: >
+      Begin with matched fit and test settings, then activate `region_test`, `shortcut_test`, `provider_noise_test`,
+      and `label_noise_fit` one axis at a time (or in a full $2^3$ factorial) to attribute transfer loss to each
+      individual shift mechanism.
+    try_parameters: {"region_test": 0.05, "shortcut_test": 1.0, "provider_noise_test": 0.0}
+    try_label: "Stationary control (matched fit and test)"
+    sweep:
+      param: shortcut_test
+      values: [1.0, 0.75, 0.5, 0.25, 0.0]
+      xlabel: "Test shortcut activity (shortcut_test)"
+
+  prior_shift:
+    title: Prior Shift
+    subtitle: Pure label shift where class conditional base model outputs stay invariant while positive prevalence drops from 50% to 10%.
+    challenge: >
+      Isolates pure label shift (prior shift) cleanly from covariate shift or shortcut reversal. All six base models
+      retain identical class conditional likelihoods $\Pr(\mathbf{p} \mid Y)$ across splits, yet positive prevalence
+      moves from balanced fitting data ($\pi_{\text{fit}} = 0.50$) to rare event deployment
+      ($\pi_{\text{test}} = 0.10$). Because every base model remains calibrated to the training prior, any fusion
+      method fitted solely on source labels inherits an unadapted intercept: its ranking (precision and recall order)
+      remains near optimal, yet its predicted probabilities overestimate positive risk systematically on the held-out
+      split.
+    model: |
+      In each split, draw $Y \sim \operatorname{Bernoulli}(\pi_{\text{split}})$ with $\pi_{\text{fit}} = 0.50$ on the fitting split and $\pi_{\text{test}} = 0.10$ on the test split. Set $s = \Phi^{-1}(\text{accuracy})$ and $\ell_{\text{fit}} = \log(\pi_{\text{fit}} / (1 - \pi_{\text{fit}}))$. Draw independent scores $t_m = (2Y - 1)s + \varepsilon_m$ with $\varepsilon_m \sim \mathcal{N}(0, 1)$. Frozen base models report probabilities calibrated to the source prior:
+
+      $$
+      \ell_m = \ell_{\text{fit}} + 2 s t_m, \qquad p_m(1) = \sigma(\ell_m).
+      $$
+    roles:
+      - ["`model_0` … `model_5`", "Six exchangeable binary models ($78\\%$ balanced accuracy) with invariant class conditional distributions, frozen at the source prior $\\pi_{\\text{fit}} = 0.50$."]
+    oracle: |
+      Given the split prior $\pi_{\text{split}}$ and recovered logits $\ell_m = \log p_m(1) - \log p_m(0)$, the exact split Bayes posterior combines the invariant sum of log likelihood ratios with the true split prior logit:
+
+      $$
+      \operatorname{logit}\bigl(q^\star_{\text{split}}(\mathbf{p})\bigr) = \operatorname{logit}(\pi_{\text{split}}) + \sum_{m=0}^{K-1} (\ell_m - \ell_{\text{fit}}).
+      $$
+
+      Any source fitted combiner without target prior adaptation incurs an irreducible calibration gap equal to the shift $\operatorname{logit}(\pi_{\text{test}}) - \operatorname{logit}(\pi_{\text{fit}})$.
+    oracle_kind: exact
+    primary_knobs: ["test_prevalence", "fit_prevalence", "accuracy"]
+    intervention_note: >
+      Set `test_prevalence=0.50` to eliminate prior shift as a stationary control, then decrease `test_prevalence`
+      toward `0.03` to trace how calibration error and Brier loss grow under pure label shift.
+    try_parameters: {"test_prevalence": 0.50}
+    try_label: "Stationary prevalence control (test_prevalence=0.50)"
+    sweep:
+      param: test_prevalence
+      values: [0.50, 0.30, 0.15, 0.10, 0.03]
+      xlabel: "Held-out positive prevalence (test_prevalence)"
+
+  # =========================================================================
+  # 7. GROUPED SAMPLING
+  # =========================================================================
   grouped_rare_event:
+    title: Grouped Rare Event
+    subtitle: Rare events grouped into scenes that share signal, correlated residuals, and occasional scene specialists.
+    challenge: >
+      Captures the statistical reality of medical imaging and remote sensing segmentation (such as STARCOP methane
+      plumes), where hundreds of rows originate from far fewer independent scenes. At `scene_size=8`, 128 fitting
+      rows represent only 16 independent scenes; combined with rare positives, heterogeneous noise, shared errors,
+      and a specialist active on 20% of scenes, validation at the row level drastically underestimates selection
+      uncertainty.
+    model: |
+      Group instances into scenes $g(i) = \lfloor i / L \rfloor$ of length $L = \text{scene\_size}$. Draw independent standard normal scene and row signals $u_g, v_i \sim \mathcal{N}(0, 1)$ to form the latent logit $\xi_i$ and binary label $Y_i$:
+
+      $$
+      \xi_i = 0.9\, u_{g(i)} + 0.8\, v_i - \text{event\_offset}, \qquad
+      Y_i \sim \operatorname{Bernoulli}\!\bigl(\sigma(1.8\,\xi_i)\bigr).
+      $$
+
+      Each of the eight base models emits $p_{i,m} = \sigma(\beta\,\xi_i + \sigma_{\text{res}}\, d_m\, e_{i,m})$, where $\beta = \text{provider\_signal\_slope} = 1.3$, $\sigma_{\text{res}} = \sqrt{0.5^2 + 0.5^2 + 0.85^2 + 0.5^2} \approx 1.21$ is the baseline noise scale, $d_m$ are normalised relative noise scales spread by `heterogeneity` $= 0.50$, and $e_{i,m}$ is a unit-variance Gaussian residual combining scene persistence (`scene_error_share` $= 0.85$) and cross-model bloc correlation (`common_error_share` $= 0.35$). On a random 20% of scenes, model 3 (`provider_3`) is pulled toward the true logit $1.8\,\xi_i$ with weight `specialist_strength` $= 0.75$.
+    roles:
+      - ["`provider_0` … `provider_7`", "Eight heterogeneous classifiers sharing errors across rows of a scene and across models; column 3 (`provider_3`) acts as a hidden specialist on selected scenes."]
+    oracle: |
+      No closed-form Bayes posterior conditioned on the predicted probabilities is stored in `Dataset` because the
+      latent scene signal and active scene indicator are unobserved. The exact latent event probability
+      $\sigma(1.8\,\xi_i)$ and `scene_id` groupings are available in generator metadata for resampling by scene
+      and conditional risk diagnostics.
+    oracle_kind: latent_only
+    primary_knobs: ["scene_size", "scene_error_share", "common_error_share", "specialist_rate"]
+    intervention_note: >
+      Always split or bootstrap by `scene_id` rather than by row. Vary `scene_size` at a fixed row budget to
+      measure how shrinking the number of independent scenes inflates selection overfitting.
     try_parameters: {"scene_size": 16}
-    title: "A thousand rows can come from far fewer scenes"
-    intro: "Imagine predictions on several patches from the same scene. Nearby patches can all contain the event, or all be difficult for the same model. The generator captures this by sharing signal and noise within a scene."
-    example: "At the default of eight rows per scene, 128 fitting rows cover just 16 scenes. A model that excels on two unusual scenes can look good on many rows while having little evidence that the advantage repeats elsewhere."
-    mechanism: Eight providers report rare-event probabilities. Rows in a scene share latent signal and part of each residual. Providers can also share residual noise with one another and specialize on a subset of scenes.
-    use: "Count independent scenes as well as rows. Compare models on fresh scenes and inspect how positive events are distributed across them."
-    oracle: No report-conditioned oracle is exposed in Dataset. The generating probability in the sample latent state uses the scene and row signal and can support separate conditional-risk diagnostics. Scene identifiers are available as diagnostic groups for each split.
+    try_label: "Fewer independent scenes (scene_size=16)"
+    sweep:
+      param: scene_error_share
+      values: [0.0, 0.25, 0.5, 0.75, 0.95]
+      xlabel: "Share of residual variance within a scene"
+
   shared_error_bloc:
+    title: Shared Error Bloc
+    subtitle: Grouped rare event control isolating a six-model correlated error bloc at equal marginal quality.
+    challenge: >
+      Isolates error correlation across models inside rare event data grouped by scene. Setting `heterogeneity=0.0`
+      and `specialist_strength=0.0` removes quality spread and scene specialisation, leaving six models sharing
+      85% of their residual variance (`common_error_share=0.85`) alongside two independent models of identical
+      marginal accuracy. Tests whether a fusion method discounts the redundant bloc without overfitting scarce scenes.
+    model: |
+      Specialisation of `grouped_rare_event` with equal marginal noise scales (`heterogeneity=0.0`, so $d_m = 1$ for all $m$), no hidden specialist (`specialist_strength=0.0`), `bloc_size=6`, and `common_error_share=0.85` inside the first six latent models (while preserving `scene_error_share=0.85` across rows within each scene).
+    roles:
+      - ["`provider_0` … `provider_5`", "Six models of equal quality sharing $85\\%$ of their residual variance across scenes."]
+      - ["`provider_6`, `provider_7`", "Two independent models with the exact same marginal noise scale."]
+    oracle: |
+      No closed-form posterior conditioned on the predicted probabilities is exposed in `Dataset`; evaluate on
+      held-out independent scenes using Brier loss and compare against unweighted averaging and regularised stacking.
+    oracle_kind: latent_only
+    primary_knobs: ["bloc_size", "common_error_share"]
+    intervention_note: >
+      Sweep `bloc_size` from `0` (all independent) to `6` or `8` while keeping individual model quality unchanged
+      to isolate the interaction between scene clustering and redundancy across models.
     try_parameters: {"bloc_size": 2}
-    title: "When several models miss the same scene"
-    intro: "Eight models predict rare events in groups of related rows. By default six models share much of the same error. The other two provide a comparison outside that group."
-    example: "A scene-level disturbance can move several models in the same direction on several rows. That can look like agreement among models and repeated confirmation across rows, even though both have a common source."
-    mechanism: A grouped rare-event control with equal residual scales, no active specialist, and shared errors among the first six latent providers at defaults.
-    use: "Vary how many models share the error while keeping their individual noise scales equal. Inspect test loss by scene as well as across all rows."
-    oracle: No report-conditioned oracle is exposed in Dataset. The latent event probability from sample depends on the unobserved signal.
+    try_label: "Small bloc of two models (bloc_size=2)"
+    sweep:
+      param: common_error_share
+      values: [0.0, 0.25, 0.5, 0.75, 0.95]
+      xlabel: "Shared bloc error variance (common_error_share)"
+
   rare_scene_specialist:
+    title: Rare Scene Specialist
+    subtitle: Grouped rare event control where one model is exact on 20% of scenes and equal to peers elsewhere.
+    challenge: >
+      Isolates specialisation at the scene level without confounding from heterogeneity or error correlation across
+      models. All eight models have identical marginal noise scales and independent residuals (`common_error_share=0.0`),
+      except that one hidden model (`provider_3`) outputs the exact latent event probability on a random 20% of
+      scenes. Because active scenes are rare and unlabeled, small fitting sets contain only a handful of specialist
+      scenes, making it hard to identify and weight the specialist reliably.
+    model: |
+      Specialisation of `grouped_rare_event` with `heterogeneity=0.0`, `common_error_share=0.0`, `specialist_strength=1.0`, and `specialist_rate=0.20`. On active scenes, the logit of model 3 (`provider_3`) equals the exact generating logit $1.8\,\xi_i$; on all other scenes, all eight models are identically distributed.
+    roles:
+      - ["`provider_3`", "Specialist emitting exact latent probabilities on $20\\%$ of scenes; matches peers elsewhere."]
+      - ["`provider_0..2`, `provider_4..7`", "Seven homogeneous independent base models."]
+    oracle: |
+      No closed-form posterior conditioned on the predicted probabilities is stored in `Dataset` because membership
+      in active scenes is private. Evaluate on held-out independent scenes and inspect performance stratified by
+      `specialist_region`.
+    oracle_kind: latent_only
+    primary_knobs: ["specialist_rate", "specialist_strength", "scene_size"]
+    intervention_note: >
+      Reduce `specialist_rate` (for example, to `0.05`) or increase `scene_size` to test whether a fusion method
+      still detects and preserves the specialist when only one or two active scenes appear during fitting.
     try_parameters: {"specialist_rate": 0.05}
-    title: "A specialist that shines on a few whole scenes"
-    intro: "One of eight models gives the true event probability on its specialist scenes. Which scenes activate it is hidden from the fusion method."
-    example: "At the default activation rate of 20%, a small fitting set may contain only a handful of specialist scenes. Eight patches from one such scene show the advantage repeatedly, but only in one setting."
-    mechanism: A grouped rare-event control with equal residual scales and no common residual across providers at defaults. One designated provider reports the exact latent event probability on a minority of scenes.
-    use: "Vary the number of independent fitting scenes and the specialist rate. Check whether a gain survives on fresh scenes."
-    oracle: No report-conditioned oracle is exposed in Dataset. The specialist’s exact latent event probability applies only on its active scenes, and the active region is private.
+    try_label: "Very rare specialist scenes (5%)"
+    sweep:
+      param: specialist_rate
+      values: [0.0, 0.05, 0.15, 0.3, 0.5]
+      xlabel: "Prevalence of specialist scenes (specialist_rate)"
+
+  # =========================================================================
+  # 8. ADDITIONAL GENERATORS
+  # =========================================================================
   multiclass_provider_panel:
+    title: Multiclass Panel & Voting
+    subtitle: Three heterogeneous multiclass models mixing continuous probabilities with quantised vote counts.
+    challenge: >
+      Simulates realistic multiclass ensembles combining diverse model families (such as a calibrated neural network
+      or logistic model alongside tree ensembles reporting discrete vote fractions like $k/31$ or $k/7$). Models
+      differ simultaneously in strength, softmax temperature, shared error, difficulty attenuation, and reporting
+      resolution, enabling controlled study of quantisation and temperature mismatch.
+    model: |
+      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ ($C = 10$) and difficulty indicator $H \sim \operatorname{Bernoulli}(\text{hard\_fraction})$ (`hard_fraction` $= 0.15$). Each model $j \in \{0, 1, 2\}$ receives shared and private unit-variance Gaussian logits $\mathbf{z}_j$ for each class with pairwise correlation `shared_error` $= 0.65$, a true class boost $\text{separation} \cdot s_j \cdot (\text{hard\_scale} \text{ if } H = 1)$ using strength $s_j$ from `strengths`, optional `confusion_bias` on hard instances, and temperature scaling $\mathbf{p}_j = \operatorname{softmax}(\mathbf{z}_j / T_j)$ using $T_j$ from `temperatures`. Models 1 and 2 then draw multinomial vote frequencies of size `votes` $= (31, 7)$.
+    roles:
+      - ["`provider_0`", "Strongest continuous model (strength $1.0$, temperature $1.5$, unquantised probabilities)."]
+      - ["`provider_1`", "Intermediate discrete model (strength $0.9$, temperature $1.0$, $31$ votes)."]
+      - ["`provider_2`", "Coarser sharp-temperature model (strength $0.8$, temperature $0.75$, $7$ votes)."]
+    oracle: |
+      No analytic posterior is exposed in `Dataset` due to the joint interaction of latent difficulty, shared
+      Gaussian noise, and multinomial vote sampling. Compare methods on held-out test labels.
+    oracle_kind: none
+    primary_knobs: ["votes", "shared_error", "confusion_bias"]
+    intervention_note: >
+      Toggle `votes=(0, 0)` vs. `votes=(31, 7)` at the same seed: latent examples stay paired, isolating the
+      exact effect of finite vote quantisation (including exact zero probabilities) on log space vs. probability
+      space fusion methods.
     try_parameters: {"votes": [0, 0]}
-    title: "Combining smooth probabilities with vote counts"
-    intro: "Three models classify the same cases, but they report their answers differently. One returns continuous probabilities and the other two can report fractions from a finite vote."
-    example: "A seven-vote model can report zero votes for a class that a continuous model gives a small positive probability. That difference can come from rounding through sampling even when both start with similar evidence."
-    mechanism: Three providers combine shared and private class-logit noise with a true-class boost that weakens on hard examples. Providers differ in signal strength, temperature and vote resolution.
-    use: "Turn voting off and on at a fixed seed. This isolates the effect of limited reporting precision from changes in the underlying examples."
-    oracle: No analytic posterior is exposed. The latent difficulty and vote draws affect the observed distributions and would need to be integrated for a report-conditioned oracle.
+    try_label: "Continuous probabilities (votes=(0, 0))"
+    sweep:
+      param: shared_error
+      values: [0.0, 0.25, 0.5, 0.75, 0.95]
+      xlabel: "Shared logit error across models (shared_error)"
+
   shared_confusion_panel:
+    title: Shared Confusion Panel
+    subtitle: Configurable confusion matrices separating shared and private runner-up class preferences.
+    challenge: >
+      Extends `multiclass_provider_panel` with exact, controllable matrices for redirecting incorrect predictions.
+      By swapping the largest wrong class probability of each model into a specified destination class without
+      altering its true class probability or sorted score distribution, this generator isolates how much value
+      a multiclass combiner extracts from *which* wrong class each base model prefers.
+    model: |
+      Starts from `multiclass_provider_panel` predictions. With probability `strength`, each model $j \in \{0, 1, 2\}$ selects either the shared destination matrix `shared_matrix` (probability $1 - \text{deviation\_mix}$) or its own `provider_matrices[j]` (probability `deviation_mix`), draws a wrong destination class $d \neq Y$ proportional to row $Y$, and swaps $p_{j, d}$ with its largest incorrect class score. At the default settings (`strength=0.0`, `shared_matrix=None`), no swaps are injected.
+    roles:
+      - ["`provider_0` … `provider_2`", "Three heterogeneous $C$-class base models subject to configurable shared or private wrong class swaps."]
+    oracle: |
+      No analytic posterior is exposed in `Dataset`. Use matched controls comparing `strength=0.0` against
+      `strength=1.0`, and `deviation_mix=0.0` (shared confusions) against `deviation_mix=1.0` (private confusions).
+    oracle_kind: none
+    primary_knobs: ["shared_matrix", "strength", "deviation_mix"]
+    intervention_note: >
+      Hold all base model margins fixed while turning `strength` from `0.0` to `1.0` with a populated
+      `shared_matrix` to test whether a multiclass combiner leverages the identities of competing classes.
     try_parameters: {"n_classes": 3, "strength": 1.0, "shared_matrix": [[0, 1, 0], [1, 0, 0], [0, 0, 0]]}
-    title: "Choose which classes look alike"
-    intro: "This generator lets you decide where the most plausible wrong answer goes. Supply a matrix whose rows are true classes and whose columns are preferred wrong classes."
-    example: "For a true class A, give B all the destination weight and enable swaps. Each affected provider moves its largest wrong-class score to B while keeping the score of A fixed. Provider-specific matrices can make one model favor C instead."
-    mechanism: Extend the multiclass provider panel with controlled class-to-class confusions by swapping two incorrect class scores. A shared matrix gives common destinations and optional provider matrices add deviations.
-    use: "Compare zero swap strength with a populated matrix at full strength. This tests whether a method can use the identities of competing classes as well as the probability given to the leading class."
-    oracle: No analytic posterior is exposed. The destination matrices define injected confusions in the generator, and do not by themselves determine the posterior given the reports.
+    try_label: "Three-class symmetric 0 ↔ 1 confusion"

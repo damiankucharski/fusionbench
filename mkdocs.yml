@@ -1,62 +1,127 @@
 site_name: FusionBench
 site_url: https://damiankucharski.github.io/fusionbench/
-site_description: Controlled prediction banks for evaluating classification fusion
+site_description: Controlled prediction banks for diagnosing classification ensemble fusion
+repo_url: https://github.com/damiankucharski/fusionbench
+repo_name: damiankucharski/fusionbench
 docs_dir: docs/site
 strict: true
+
 theme:
-  name: readthedocs
-  highlightjs: false
-  navigation_depth: 3
-nav:
-  - Start here: index.md
-  - Generate and store datasets: datasets.md
-  - Reference data provenance: reference-provenance.md
-  - Scenarios:
-    - Catalog: scenarios.md
-    - Evidence and calibration:
-      - "When independent models agree": scenarios/committee.md
-      - "Right class, wrong confidence": scenarios/miscalibration.md
-      - "Combining independent clues about several classes": scenarios/multiclass_committee.md
-    - Pool selection:
-      - "When some models know nothing": scenarios/deadweight.md
-      - "Finding three useful models among a hundred": scenarios/needle.md
-      - "Finding apparent improvements by chance": scenarios/redundant_pool.md
-      - "Can selection overfit even when the splits are balanced?": scenarios/stratified_pool.md
-    - Dependence between errors:
-      - "How much can another strong model add?": scenarios/saturated.md
-      - "When eight opinions repeat the same error": scenarios/correlated.md
-      - "Why a useful model can deserve a negative weight": scenarios/calibrated_suppressor.md
-      - "When a confident sensor points the wrong way": scenarios/polarity_fault.md
-      - "When models confuse classes 3 and 8": scenarios/similar_classes_38.md
-    - Structured rules:
-      - "A positive signal that safety can veto": scenarios/hardveto.md
-      - "One condition can rescue a positive case": scenarios/hardrescue.md
-      - "One missing condition breaks the chain": scenarios/weakest_link.md
-      - "Two different routes to the same outcome": scenarios/two_pathways.md
-      - "When disagreement is the signal": scenarios/parity.md
-      - "A rescue helps only if the safety check passes": scenarios/compound.md
-      - "Choose the score farther from a cutoff": scenarios/native_switch.md
-      - "Choose the score nearer a cutoff": scenarios/native_close_switch.md
-      - "Pick the stronger of two pairs": scenarios/compositional_switch.md
-    - Context routing:
-      - "Which expert should you listen to?": scenarios/gated_experts.md
-      - "A model worth listening to on rare cases": scenarios/rare_specialist.md
-      - "What does a report of 50% mean?": scenarios/selective_fallback.md
-    - Transfer shift:
-      - "A shortcut that changes between environments": scenarios/environment_shortcut.md
-      - "Six votes can come from one shortcut": scenarios/cloned_shortcut.md
-      - "When the useful exception grows and the shortcut fades": scenarios/rare_shortcut_noise.md
-    - Grouped sampling:
-      - "A thousand rows can come from far fewer scenes": scenarios/grouped_rare_event.md
-      - "When several models miss the same scene": scenarios/shared_error_bloc.md
-      - "A specialist that shines on a few whole scenes": scenarios/rare_scene_specialist.md
-    - Additional generators:
-      - "Combining smooth probabilities with vote counts": scenarios/multiclass_provider_panel.md
-      - "Choose which classes look alike": scenarios/shared_confusion_panel.md
-  - Evaluate a fusion method: evaluation.md
-  - Group and score scenarios: scoring.md
-  - Add a scenario: extend.md
+  name: material
+  font:
+    text: Inter
+    code: JetBrains Mono
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.tabs.link
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+
 plugins:
   - search
+
 markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
   - tables
+  - toc:
+      permalink: true
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Overview:
+      - Home: index.md
+      - Diagnostic Methodology: methodology.md
+  - Scenarios:
+      - Catalog & Landscape: scenarios.md
+      - Evidence & Calibration:
+          - Independent Committee (committee): scenarios/committee.md
+          - Logit Miscalibration (miscalibration): scenarios/miscalibration.md
+          - Multiclass Committee (multiclass_committee): scenarios/multiclass_committee.md
+          - Threshold Asymmetry (threshold_asymmetry): scenarios/threshold_asymmetry.md
+      - Pool Selection:
+          - Deadweight Noise (deadweight): scenarios/deadweight.md
+          - Needle in a Haystack (needle): scenarios/needle.md
+          - Redundant Pool (redundant_pool): scenarios/redundant_pool.md
+          - Stratified Pool (stratified_pool): scenarios/stratified_pool.md
+      - Error Dependence:
+          - Saturated Pool (saturated): scenarios/saturated.md
+          - Correlated Block (correlated): scenarios/correlated.md
+          - Calibrated Suppressor (calibrated_suppressor): scenarios/calibrated_suppressor.md
+          - Polarity Fault (polarity_fault): scenarios/polarity_fault.md
+          - Similar Classes 3 ↔ 8 (similar_classes_38): scenarios/similar_classes_38.md
+          - Difficulty Linked Correlation (difficulty_correlation): scenarios/difficulty_correlation.md
+      - Structured Rules:
+          - Hard Veto (hardveto): scenarios/hardveto.md
+          - Hard Rescue (hardrescue): scenarios/hardrescue.md
+          - Weakest Link (weakest_link): scenarios/weakest_link.md
+          - Two Pathways (two_pathways): scenarios/two_pathways.md
+          - Parity / XOR (parity): scenarios/parity.md
+          - Compound Gate (compound): scenarios/compound.md
+          - Far-from-Cutoff Switch (native_switch): scenarios/native_switch.md
+          - Close-to-Cutoff Switch (native_close_switch): scenarios/native_close_switch.md
+          - Compositional Min-Max (compositional_switch): scenarios/compositional_switch.md
+      - Context Routing:
+          - Gated Experts (gated_experts): scenarios/gated_experts.md
+          - Rare Specialist (rare_specialist): scenarios/rare_specialist.md
+          - Selective Fallback (selective_fallback): scenarios/selective_fallback.md
+          - Class Specialist Pool (class_specialist): scenarios/class_specialist.md
+      - Transfer & Shift:
+          - Environment Shortcut (environment_shortcut): scenarios/environment_shortcut.md
+          - Cloned Shortcut (cloned_shortcut): scenarios/cloned_shortcut.md
+          - Rare Specialist & Shortcut Shift (rare_shortcut_noise): scenarios/rare_shortcut_noise.md
+          - Prior Shift (prior_shift): scenarios/prior_shift.md
+      - Grouped Sampling:
+          - Grouped Rare Event (grouped_rare_event): scenarios/grouped_rare_event.md
+          - Shared Error Bloc (shared_error_bloc): scenarios/shared_error_bloc.md
+          - Rare Scene Specialist (rare_scene_specialist): scenarios/rare_scene_specialist.md
+      - Additional Generators:
+          - Multiclass Panel & Voting (multiclass_provider_panel): scenarios/multiclass_provider_panel.md
+          - Shared Confusion Panel (shared_confusion_panel): scenarios/shared_confusion_panel.md
+  - Guides:
+      - Datasets & Storage: datasets.md
+      - Evaluation Protocol: evaluation.md
+      - Taxonomy & Scoring: scoring.md
+      - Adding a Scenario: extend.md
+      - Reference Provenance: reference-provenance.md

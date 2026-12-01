@@ -1,60 +1,86 @@
-# How much can another strong model add?
+# Saturated Pool
 
-Six strong classifiers see nearly the same evidence about each case. When one makes a mistake, the others often make it too.
+<div class="fb-meta-strip">
+  <span class="fb-badge fb-badge--id">saturated</span>
+  <span class="fb-badge">Error Dependence</span>
+  <span class="fb-badge">6 base models · Multiclass (4 classes)</span>
+  <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
+</div>
 
-Imagine that all six assign high probability to the same wrong class. Agreement usually helps when observations are independent. Here much of the agreement comes from the same disturbance in all six models.
+<p class="fb-lead" markdown="1">Six accurate multiclass models sharing nearly identical logit noise.</p>
 
-## Try it
+Tests parsimony and the principle of doing no harm in a redundant pool of strong models. Six 4-class classifiers each achieve roughly 95% accuracy but share 95% of their Gaussian logit noise (`corr=0.95`), leaving negligible headroom above a single strong model. Complex fusion rules should neither degrade calibration nor pay the inference cost of retaining all six redundant models when one or two suffice.
 
-Compare fusion with a single model while reducing the shared noise. Count how many providers the method needs for the gain it achieves.
+## Generative Model & Bayes Oracle
+
+Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$, let $\mathbf{e}_Y \in \{0, 1\}^C$ be the one-hot basis vector for class $Y$, and let $s = \Phi^{-1}(\text{accuracy})\sqrt{2}$. Draw a shared noise vector $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise vectors $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ (where $I_C$ is the $C \times C$ identity matrix), combined with shared variance weight $\rho = \text{corr}$:
+
+$$
+\mathbf{z}_m = s\,\mathbf{e}_Y + \sqrt{\rho}\,\boldsymbol{\eta} + \sqrt{1-\rho}\,\boldsymbol{\varepsilon}_m,
+\qquad \mathbf{p}_m = \operatorname{softmax}(\mathbf{z}_m).
+$$
+
+| Model columns | Role in the ensemble pool |
+| --- | --- |
+| `m0` … `m5` | Six strong, nearly redundant 4-class models ($95\%$ accuracy, $\rho = 0.95$ shared logit noise). |
+
+**Bayes-optimal fusion rule**
+
+The multiclass Gaussian posterior rescales the pooled centred log probabilities to discount the shared noise variance:
+
+$$
+q^\star_c(\mathbf{p}) \propto \exp\!\left(\frac{s}{1 + (K-1)\rho} \sum_{m=1}^{K} \log p_{m,c}\right).
+$$
+
+## Diagnostic Profile
+
+<figure class="fb-figure" markdown="1">
+  <img src="../figures/saturated.png" alt="Saturated Pool diagnostic figure">
+  <figcaption markdown="1">**Left:** Every off-diagonal cell sits near 0.95, showing that all six base models share nearly identical residuals within each class. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `corr` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+</figure>
+
+| Method | Models used | Test Brier ↓ | Excess over Oracle |
+| --- | ---: | ---: | ---: |
+| Best single (m2) | `1 / 6` | `0.1939` | `+0.0681` |
+| Simple average | `6 / 6` | `0.1919` | `+0.0661` |
+| Top-N (Brier) | `4 / 6` | `0.1915` | `+0.0656` |
+| Caruana (Brier) | `5 / 6` | `0.1914` | `+0.0656` |
+| Stacking LR | `6 / 6` | `0.1267` | `+0.0009` |
+| Stacking GBDT | `6 / 6` | `0.1324` | `+0.0065` |
+| Bayes oracle | `6 / 6` | `0.1258` | — |
+
+## Controlled Interventions
+
+Lower `corr` from `0.95` to `0.20` while keeping marginal accuracy constant to contrast a saturated pool against a genuinely diverse multiclass ensemble.
 
 ```python
-from fusionbench import generate_dataset
+from fusionbench import evaluate_dataset, generate_dataset
+from fusionbench.methods.averaging import SimpleAverage, TopN
+from fusionbench.methods.stacking import StackingLR
 
-bank = generate_dataset("saturated", n_per_split=4_096, seed=1729)
-variant = generate_dataset("saturated", n_per_split=4_096, seed=1729, corr=0.2)
+baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
 
-# First case in the modified dataset. Rows are models and columns are classes.
-print(variant.test_preds[0].round(2))
-print("Observed class:", variant.test_y[0])
+default_bank = generate_dataset("saturated", n_per_split=1_024, seed=1729)
+variant_bank = generate_dataset("saturated", n_per_split=1_024, seed=1729, corr=0.2)
+
+for label, ds in [("Default", default_bank), ("Low shared noise (corr=0.2)", variant_bank)]:
+    res = evaluate_dataset(ds, baselines)
+    print(f"=== {label} ===")
+    print(res[["method", "fit_brier", "test_brier"]].to_string(index=False))
 ```
 
-## What happens on a sample of 4,096 cases?
+| Parameter | Default | Role | Effect |
+| --- | --- | --- | --- |
+| `corr` | `0.95` | **Primary** | Correlation of Gaussian logit noise within each class. Setting 0.0 removes shared noise. |
+| `k` | `6` | **Primary** | Number of base models in the pool (positive integer). |
+| `n_classes` | `4` | Secondary | Number of target classes (integer ≥ 2; ≥ 3 for the multiclass confusion panels). |
+| `accuracy` | `0.95` | Secondary | Controls true-class logit separation; higher values increase individual model accuracy. |
 
-![How much can another strong model add?. Provider scores and the scenario diagnostic.](figures/saturated.png)
+??? note "API reference & reproducibility details"
+    - **Scenario ID:** `saturated`
+    - **Default tensor shape:** `(n_per_split, 6, 4)` · primary metric `macro_f1`
+    - **Column identifiers (`model_ids`):** `m0`, `m1`, `m2`, `m3`, `m4`, `m5`
+    - **Taxonomy tags:** group `error_dependence` · Operational stress.
+    - **Packaged offline reference:** `load_reference_dataset("saturated")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Implementation:** [fusionbench/scenarios/committee.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/committee.py)
 
-On the left, the dots and crosses show how well each model predicted the labels on the fitting and test examples. Lower scores are better (class-summed Brier loss). The dashed line gives the test score for the simple average of the models.
-
-On the right, pick a row for a true class. Read across to see which classes the average prediction chose for those cases. Entries off the diagonal are mistakes.
-
-The sample uses the default settings and seed 1729.
-
-## How the generator works
-
-High-strength multiclass predictors share most of their Gaussian logit noise. Additional columns often repeat the first provider’s evidence.
-
-The Gaussian class posterior rescales the pooled log evidence to account for the common noise.
-
-The generator records this reference probability for every class and example in `fit_oracle` and `test_oracle`. Use it to evaluate your fusion rule after fitting.
-
-## Generator parameters
-
-Pass these keyword arguments to `generate_dataset`. The shared `n_per_split` and `seed` controls default to 50,000 rows per split and seed 0. `null` means `None` in Python.
-
-| Parameter | Default | Effect |
-| --- | --- | --- |
-| `name` | `null` | Optional name for this dataset. |
-| `k` | `6` | Number of providers (positive integer). |
-| `n_classes` | `4` | Number of class columns (positive integer, at least two, with a minimum of three for the provider panels). |
-| `accuracy` | `0.95` | Controls how much the true class stands out in the noisy scores. Increasing it typically improves each model’s accuracy. |
-| `corr` | `0.95` | Correlation of Gaussian noise conditional on the label. Zero removes the shared noise in the block. |
-
-## Dataset reference
-
-Scenario ID: `saturated`. The default configuration has 6 models and 4 classes. The benchmark reports `macro_f1` as its primary metric. The provider columns are `m0`, `m1`, `m2`, `m3`, `m4`, `m5`.
-
-Standard panel `standard-v6` · group `error_dependence` · `operational_stress`.
-
-Load the fixed `reference-v1` bank offline with `load_reference_dataset("saturated")`. It contains 128 fit and 128 test rows from seed 1729. See [reference provenance](../reference-provenance.md) for checksums and replay details.
-
-[Generator source](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/committee.py) · [Scenario catalog](../scenarios.md)

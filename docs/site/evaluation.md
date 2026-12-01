@@ -1,59 +1,132 @@
-# Evaluate a fusion method
+# Evaluation Protocol
 
-A paired comparison starts with one bank. Every candidate fits on the same provider predictions and labels and is evaluated on the same held-out examples. A separate `oracle` row may appear when the scenario supplies a reference. The runner captures method-level exceptions in its `error` column, so inspect that column before aggregating.
+A valid fusion comparison fits every candidate combiner on the **exact same fitting split** and scores all resulting ensemble predictions on the **exact same held-out test split**. When a scenario supplies a Bayes posterior, `evaluate_dataset` automatically appends an `oracle` row for reference. Any exception raised by a method is captured in the `error` column rather than aborting a suite run; always verify `scores.error.eq("").all()` before aggregating.
 
-## Start with three inexpensive references
+## Built-In Reference Baselines
+
+FusionBench provides a spectrum of fast, deterministic reference baselines covering unweighted averaging, greedy subset selection, linear stacking, and nonlinear tree boosting:
+
+| Method | Identifier | Sparsity | Behaviour |
+| --- | --- | --- | --- |
+| **Simple Average** | `simple_average` | Dense ($M$) | Unweighted arithmetic mean $\hat{\mathbf{p}} = \frac{1}{M}\sum_{m=1}^{M} \mathbf{p}_m$ with zero fitted parameters. |
+| **Top-N Selection** | `top_n` | Sparse ($\le M$) | Ranks individual base models by fitting loss, evaluates the unweighted average of every prefix $1, \dots, M$, and retains the best prefix for test inference. |
+| **Caruana Selection** | `caruana` | Sparse ($\le M$) | Greedy forward ensemble selection with replacement (Caruana et al. 2004), adding up to 25 members to minimise the fitting metric while assigning integer multiplicity weights. |
+| **Logistic Stacking** | `stacking_lr` | Dense ($M$) | Regularised multinomial logistic regression ($L_2$, default $C = 1.0$) fitted to flattened, standardised probabilities from the base models. |
+| **Logit Stacking** | `stacking_logit` | Dense ($M$) | Regularised multinomial logistic regression fitted to logit transformed probabilities, matching exact independent log odds summation. |
+| **GBDT Stacking** | `stacking_gbdt` | Dense ($M$) | Shallow histogram gradient boosted trees (`max_depth=3`, `max_iter=100`, `learning_rate=0.05`, `l2_regularization=1.0`) over flattened probabilities, capturing nonlinear gates and cross model dispersion. |
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset
-from fusionbench.methods.averaging import SimpleAverage, TopN
-from fusionbench.methods.stacking import StackingLR
+from fusionbench.methods.averaging import CaruanaSelection, SimpleAverage, TopN
+from fusionbench.methods.stacking import StackingGBDT, StackingLR
 
 bank = generate_dataset("deadweight", seed=11, n_per_split=512, n_bad=12)
-baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
+baselines = [
+    SimpleAverage(),
+    TopN(metric="brier"),
+    CaruanaSelection(metric="brier"),
+    StackingLR(c_value=1.0),
+    StackingGBDT(),
+]
+
 scores = evaluate_dataset(bank, baselines)
 assert scores.error.eq("").all()
-print(scores[["method", "fit_brier", "test_brier"]])
+cols = ["method", "n_models_used", "fit_brier", "test_brier", "test_average_precision", "test_ece"]
+print(scores[cols].to_string(index=False))
 ```
 
-| Method | What gets fitted |
-| --- | --- |
-| `simple_average` | Give every provider equal weight on every row. |
-| `top_n` | Rank individual providers by fit Brier. Evaluate the first provider, then the equal average of the first two, then the first three and so on. Keep the prefix with the lowest fit Brier and use that same prefix on test. |
-| `stacking_lr` | Fit regularized logistic regression to the flattened probability vectors and source labels. Its coefficients may depend on the provider, input class and output class; this allows cross-class correction. |
+Passing `TopN(metric="brier")` or `CaruanaSelection(metric="brier")` locks selection to Brier loss summed across classes for all scenarios; omitting `metric` defers to each scenario's declared primary metric.
 
-Use `TopN(metric="brier")` to lock the selection criterion even on a scenario with a different primary metric. With `TopN()`, the dataset evaluator supplies that scenario's primary metric. Logistic regression fits its own logistic objective. All three above are *evaluated* by the same held-out Brier, the average of the per-example sum of squared errors over all classes. Lower values are better. For binary classification, both channels contribute, so this is twice the positive-class-only squared error.
+!!! note "No fourth validation split during fusion fitting"
+    In real ensemble pipelines, base models already consume a training split and a validation split; the fusion stage fits on held-out validation predictions before final test evaluation. Creating a fourth split inside each combiner would reduce effective sample size further on scarce or scene grouped data. All built-in baselines therefore operate directly on the single `fit` split using fixed, untuned textbook defaults — never tuned to test outcomes. When comparing or selecting among multiple fusion methods under shift, use `fusionbench transfer-grid`, which explicitly allocates a separate source validation split for method selection.
 
-A candidate can subclass `fusionbench.methods.base.Method`, implement `fit(fit_preds, fit_y, *, task, n_classes)` and return a `(rows, classes)` probability array from `predict(preds)`. Pass its instance alongside the baselines to `evaluate_dataset`. An apparent advantage on fit that disappears on test can come from finite samples, adaptive selection, or a change of distribution. Separate these possibilities with independent draws and a controlled intervention.
+## Scoring Metrics & Inference Sparsity
 
-## Run a named panel from the CLI
+The default proper scoring rule across FusionBench is **Brier loss summed across all classes**:
 
-```sh
-fusionbench run --suite smoke --methods simple_average top_n stacking_lr --n 128 --seed 7 --out results/smoke
-fusionbench run --suite standard-v6 --group context_routing --methods simple_average top_n stacking_lr --n 256 --seed 7 --out results/routing
+$$
+\mathcal{L}_{\text{Brier}}(\hat{\mathbf{p}}, \mathbf{y})
+= \frac{1}{N}\sum_{i=1}^{N}\sum_{c=0}^{C-1}\bigl(\hat{p}_{i,c} - \mathbb{1}[y_i = c]\bigr)^2.
+$$
+
+For binary classification ($C = 2$), this convention equals twice the squared error of the positive class, keeping binary and multiclass losses directly comparable. Alongside Brier loss, `evaluate_dataset` automatically computes:
+
+- **Log-loss** (`fit_log_loss`, `test_log_loss`): multiclass cross entropy, sensitive to overconfident errors.
+- **Precision–Recall AUC** (`fit_average_precision`, `test_average_precision`): average precision (macro averaged for multiclass), essential on imbalanced rare event scenarios.
+- **Expected Calibration Error** (`fit_ece`, `test_ece`): 15-bin top-label calibration error.
+- **Discrete classification metrics**: `accuracy`, `balanced_accuracy`, `macro_precision`, `macro_recall`, `macro_f1`, and `roc_auc`.
+- **Inference sparsity** (`n_models_used`, `n_models_total`): the exact number of base models required at inference time versus the full pool size $M$. Sparse selectors (`best_single`, `top_n`, `caruana`, and compact evolutionary trees such as `okapi`) report strictly fewer queried models than dense stackers, making accuracy versus inference cost trade-offs directly measurable.
+
+## Evaluating a Custom Fusion Method
+
+Subclass `fusionbench.methods.base.Method` and implement `fit` and `predict`:
+
+```python
+import numpy as np
+from fusionbench import evaluate_dataset, generate_dataset
+from fusionbench.methods.averaging import SimpleAverage
+from fusionbench.methods.base import Method
+
+class GeometricMean(Method):
+    name = "geometric_mean"
+
+    def fit(self, fit_preds, fit_y, *, task, n_classes):
+        return self
+
+    def predict(self, preds):
+        log_p = np.log(np.clip(preds, 1e-6, 1.0)).mean(axis=1)
+        exp_p = np.exp(log_p - log_p.max(axis=1, keepdims=True))
+        return exp_p / exp_p.sum(axis=1, keepdims=True)
+
+bank = generate_dataset("committee", seed=42, n_per_split=512)
+print(evaluate_dataset(bank, [SimpleAverage(), GeometricMean()])[["method", "test_brier"]])
 ```
 
-Read `results.csv` for individual scenario/method rows and `mechanisms.csv` for mean test Brier by group. `run.json` records the scenario weights used. Omitting `--methods` runs the three inexpensive references. Requesting `--methods okapi` includes them alongside OKAPI. In ordinary suite evaluation the `top_n` registry method follows its configured selection metric; the Python example above explicitly locks both ranking and prefix selection to Brier.
+## Command-Line Suites, Profiles & Transfer Grids
 
-## Repeat across settings
+Run full benchmark suites, mechanism family slices, parameter intervention sweeps, or transfer stress grids directly from the CLI:
 
-Use `fusionbench.profiles.list_profiles("correlated")` to inspect named changes to that generator. Its `reference` profile uses the constructor defaults. The `profiles` command evaluates predefined interventions across data seeds.
+=== "Suite & group runs"
 
-```sh
-fusionbench profiles --scenario correlated --profile independent_noise strong_dependence --seeds 11 12 --fit-rows 128 --test-rows 256 --out results/noise
-fusionbench transfer-grid --preset smoke --out results/transfer-smoke
+    ```bash
+    # Quick smoke check across reference baselines
+    fusionbench run --suite smoke --methods simple_average top_n stacking_lr \
+      --n 128 --seed 7 --out results/smoke
+
+    # Full context routing family
+    fusionbench run --suite standard-v7 --group context_routing \
+      --methods simple_average top_n caruana stacking_lr stacking_gbdt --n 512 --seed 7 --out results/routing
+    ```
+
+    Outputs `results.csv` (individual scenario rows), `mechanisms.csv` (group summaries), and `run.json` (exact scenario weights and configuration).
+
+=== "Intervention profiles"
+
+    ```bash
+    # Compare independent noise vs. strong error correlation across paired seeds
+    fusionbench profiles --scenario correlated \
+      --profile independent_noise strong_dependence \
+      --seeds 11 12 13 14 15 --fit-rows 256 --test-rows 1024 --out results/corr-profile
+    ```
+
+    Inspect available named profiles for any scenario with `fusionbench.profiles.list_profiles(scenario_id)`. Paired differences in `paired.csv` match every method on identical draws.
+
+=== "Transfer stress grid"
+
+    ```bash
+    # Evaluate selection across methods under label noise, model swaps, and logit jitter
+    fusionbench transfer-grid --preset smoke --out results/transfer-smoke
+    ```
+
+    The transfer grid separates fitting data, an independent validation split for selecting among fusion methods, and a perturbed deployment test split.
+
+## Optional OKAPI Integration
+
+To benchmark the genetic programming fusion engine **OKAPI** alongside the built-in references on identical splits, install the optional dependency group (`uv sync --group okapi`) or install OKAPI directly alongside PyTorch:
+
+```bash
+python -m pip install . 'torch>=2.2' \
+  'okapi @ git+https://github.com/damiankucharski/OKAPI@9871dac460eb295a9935fd1d28acf2ea54bf7f73'
 ```
 
-The profiles run compares a correlated block under independent errors and strong shared noise. In its `paired.csv`, each difference is the method's Brier minus the reference method's Brier on a matched draw. With two seeds the interval is illustrative.
-
-The transfer grid creates training data, an independent labeled source-validation sample for choosing among fusion methods, and a deployment test sample. This **cross-method selection** is a separate operation from a fusion method's own internal training or selection on its fit bank. The grid can perturb development labels, swap provider reports or add log-probability jitter. Some scenarios also expose a change of generator parameters at deployment. Record the resolved configuration and report the test risk of the method selected using source evidence.
-
-## Optional OKAPI comparison
-
-To run the basic OKAPI adapter from the source checkout, use `uv sync --group okapi` or install the pinned Git dependency together with the package.
-
-```sh
-python -m pip install . 'torch>=2.2' 'okapi @ git+https://github.com/damiankucharski/OKAPI@9871dac460eb295a9935fd1d28acf2ea54bf7f73'
-```
-
-The core baselines run with the ordinary FusionBench dependencies. Evaluate OKAPI on the same splits, with its search budget, fitness and optimizer seed recorded. Results from one native-tree configuration are evidence about that configuration and those data-generating laws. [Group and score scenarios](scoring.md)
+Requesting `--methods okapi` in `fusionbench run` evaluates OKAPI on the exact same draws as `simple_average`, `top_n`, and `stacking_lr`. Always record OKAPI's search budget, objective function, tree size caps, and evolutionary seed alongside the dataset seeds.
