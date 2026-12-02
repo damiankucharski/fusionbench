@@ -51,22 +51,19 @@ and conditional risk diagnostics.
 
 ## Controlled Interventions
 
-Always split or bootstrap by `scene_id` rather than by row. Vary `scene_size` at a fixed row budget to measure how shrinking the number of independent scenes inflates selection overfitting.
+With 256 fitting reports, eight scenes give 32 reports per scene, whereas 128 scenes give two reports per scene. Use `paired_scene_layouts` to compare both designs on the same independent test scenes. Each source scene contributes the same first two reports wherever it appears. To see the effect on a method, compare its test Brier across layouts and repeat the comparison across independent seeds. [Paired scene layouts](../datasets.md#varying-the-number-of-fitting-scenes)
 
 ```python
-from fusionbench import evaluate_dataset, generate_dataset
+from fusionbench import evaluate_dataset
+from fusionbench.interventions import paired_scene_layouts
 from fusionbench.methods.averaging import SimpleAverage, TopN
 from fusionbench.methods.stacking import StackingLR
 
-baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
-
-default_bank = generate_dataset("grouped_rare_event", n_per_split=1_024, seed=1729)
-variant_bank = generate_dataset("grouped_rare_event", n_per_split=1_024, seed=1729, scene_size=16)
-
-for label, ds in [("Default", default_bank), ("Fewer independent scenes (scene_size=16)", variant_bank)]:
-    res = evaluate_dataset(ds, baselines)
-    print(f"=== {label} ===")
-    print(res[["method", "fit_brier", "test_brier"]].to_string(index=False))
+banks = paired_scene_layouts("grouped_rare_event", [8, 32, 128], fit_n=256, seed=1729)
+for scene_count, bank in banks.items():
+    methods = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
+    result = evaluate_dataset(bank, methods)
+    print(scene_count, result[["method", "test_brier"]].to_string(index=False))
 ```
 
 | Parameter | Default | Role | Effect |

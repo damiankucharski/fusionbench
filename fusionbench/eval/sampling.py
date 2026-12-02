@@ -21,6 +21,12 @@ def _positive_size(name, value, available):
     return int(value)
 
 
+def _scene_size(bank, split):
+    layout = bank.meta.get("scene_layout", {})
+    key = "rows_per_fit_scene" if split == "fit" else "test_scene_size"
+    return layout.get(key, bank.meta.get("knobs", {}).get("scene_size"))
+
+
 def _source_order(bank, split, rng):
     labels = getattr(bank, f"{split}_y")
     groups = bank.meta.get("evaluation_groups", {}).get(split, {})
@@ -31,7 +37,7 @@ def _source_order(bank, split, rng):
             groups["scene_id"], return_inverse=True, return_counts=True
         )
         order = rng.permutation(len(counts))
-        scene_size = bank.meta.get("knobs", {}).get("scene_size")
+        scene_size = _scene_size(bank, split)
         if scene_size is not None:
             partial = counts[order] < scene_size
             order = np.concatenate((order[~partial], order[partial]))
@@ -127,7 +133,7 @@ def sample_efficiency_bank(
                 counts = _scene_counts(
                     groups[split]["scene_id"],
                     rows,
-                    bank.meta.get("knobs", {}).get("scene_size"),
+                    _scene_size(bank, split),
                 )
                 info.update({f"{split}_{key}": count for key, count in counts.items()})
         meta["evaluation_groups"] = selected

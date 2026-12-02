@@ -53,6 +53,28 @@ print(bank.meta["reference_bank"], bank.meta["reference_sha256"])
 !!! tip "Reference banks vs. repeated evaluation across seeds"
     Use packaged offline references to verify that two implementations match exactly on the same inputs. For empirical benchmarking and confidence intervals, always generate multiple independent draws via `generate_dataset` across fresh seeds. See [Reference Provenance](reference-provenance.md) for archive checksums and historical reproduction scripts.
 
+## Varying the number of fitting scenes
+
+Suppose you can label 256 pixels. Should they come from eight scenes or 128? The three grouped scenarios (`grouped_rare_event`, `shared_error_bloc`, `rare_scene_specialist`) let you hold the label budget and the test examples fixed while changing how many scenes contribute labels.
+
+```python
+import numpy as np
+from fusionbench.interventions import paired_scene_layouts
+
+banks = paired_scene_layouts(
+    "grouped_rare_event", [8, 32, 128], fit_n=256,
+    test_scenes=512, test_scene_size=8, seed=4101,
+)
+for scene_count, bank in banks.items():
+    groups = bank.meta["evaluation_groups"]["fit"]["scene_id"]
+    print(len(set(groups)), len(bank.fit_y) // scene_count)  # 8 × 32, 32 × 8, 128 × 2
+np.testing.assert_array_equal(banks[8].test_preds, banks[128].test_preds)
+```
+
+Each entry is an ordinary `Dataset` that you can score or save. Within a panel, the first eight scenes in all three fitting splits correspond to the same eight source scenes. For each scene, a shorter sample uses the first rows of the longer one. All layouts evaluate on the same 512 independently generated scenes of eight rows each. Labels and the fraction of active specialists in the **fitting** sample can vary, just as they would when collecting additional scenes. `evaluation_groups` provides row-aligned scene IDs and specialist-region flags on each split. The predictions contain only the eight provider reports.
+
+The generator materializes `max(fit_scene_counts) × (fit_n // min(fit_scene_counts))` reports in memory for the common fitting draw. In the example that is 4,096 reports. A wide range of scene counts can make this draw much larger than the individual fitting splits. Every requested count must divide `fit_n` exactly. Record the full list of counts when replaying a fitting draw: changing either extreme changes the source shape and can change previously requested fitting samples. The test predictions and labels depend only on the scenario parameters, seed and test layout. Pass generator options such as `scene_error_share` directly to `paired_scene_layouts`. The method records them in `bank.meta["parameters"]`, together with the separate sampling design in `bank.meta["scene_layout"]`.
+
 ## Saving and Reloading on Disk
 
 Persist generated or real prediction banks in FusionBench's portable disk format (one `float32` array per base model per split, `int64` labels, and a JSON metadata manifest):
