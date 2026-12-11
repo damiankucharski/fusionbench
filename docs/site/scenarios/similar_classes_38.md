@@ -13,7 +13,7 @@ Probes whether a multiclass fusion method can exploit off-diagonal confusion str
 
 ## Generative Model & Bayes Oracle
 
-Built atop `shared_confusion_panel` with $C = 10$ classes, three heterogeneous base models (continuous, 31 votes, and 7 votes), `strength=1.0`, and symmetric confusion target $3 \leftrightarrow 8$. For each instance with $Y \in \{3, 8\}$, each model swaps its largest incorrect class probability into the paired class (with probability $1 - \text{deviation\_mix}$) or into a destination class $j$ private to model $j \in \{0, 1, 2\}$ (with probability `deviation_mix`), leaving $p_{j,Y}$ and the sorted probability multiset unchanged.
+Built atop `shared_confusion_panel` with $C = 10$ classes, three heterogeneous base models (continuous, 31 votes, and 7 votes), `strength=1.0`, and symmetric confusion target $3 \leftrightarrow 8$. For each instance with $Y \in \{3, 8\}$, each model swaps its largest incorrect class probability into the paired class (with probability $1 - \text{deviation_mix}$) or into a destination class $j$ private to model $j \in \{0, 1, 2\}$ (with probability `deviation_mix`), leaving $p_{j,Y}$ and the sorted probability multiset unchanged.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |

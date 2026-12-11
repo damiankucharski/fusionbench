@@ -13,7 +13,7 @@ Simulates realistic multiclass ensembles combining diverse model families (such 
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ ($C = 10$) and difficulty indicator $H \sim \operatorname{Bernoulli}(\text{hard\_fraction})$ (`hard_fraction` $= 0.15$). Each model $j \in \{0, 1, 2\}$ receives shared and private unit-variance Gaussian logits $\mathbf{z}_j$ for each class with pairwise correlation `shared_error` $= 0.65$, a true class boost $\text{separation} \cdot s_j \cdot (\text{hard\_scale} \text{ if } H = 1)$ using strength $s_j$ from `strengths`, optional `confusion_bias` on hard instances, and temperature scaling $\mathbf{p}_j = \operatorname{softmax}(\mathbf{z}_j / T_j)$ using $T_j$ from `temperatures`. Models 1 and 2 then draw multinomial vote frequencies of size `votes` $= (31, 7)$.
+Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ ($C = 10$) and difficulty indicator $H \sim \operatorname{Bernoulli}(\text{hard_fraction})$ (`hard_fraction` $= 0.15$). Each model $j \in \{0, 1, 2\}$ receives shared and private unit-variance Gaussian logits $\mathbf{z}_j$ for each class with pairwise correlation `shared_error` $= 0.65$, a true class boost $\text{separation} \cdot s_j \cdot (\text{hard_scale} \text{ if } H = 1)$ using strength $s_j$ from `strengths`, optional `confusion_bias` on hard instances, and temperature scaling $\mathbf{p}_j = \operatorname{softmax}(\mathbf{z}_j / T_j)$ using $T_j$ from `temperatures`. Models 1 and 2 then draw multinomial vote frequencies of size `votes` $= (31, 7)$.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |

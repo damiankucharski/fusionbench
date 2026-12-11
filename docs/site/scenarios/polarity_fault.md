@@ -13,7 +13,7 @@ Tests robustness to sensor faults that reverse the sign of evidence and therefor
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and seven Gaussian readings $t_m = (2Y - 1)\,s_m + \varepsilon_m$, where $s_m = \Phi^{-1}(a_m)$ corresponds to nominal accuracies $(0.95,\, 0.85,\, 0.82,\, 0.79,\, 0.77,\, 0.73,\, 0.68)$. The six stable models ($m = 1, \dots, 6$) share pairwise noise correlation $\rho = \text{correlation}$, forming correlation matrix $\Sigma_{\text{stable}}$ with strength vector $\mathbf{s}_{\text{stable}} = (s_1, \dots, s_6)^\top$. Model $0$ is independent of the block, but with probability $\delta = \text{fault\_rate}$ its reading is negated ($t_0 \leftarrow -t_0$). Each model reports $p_m = \sigma(2 s_m t_m)$.
+Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and seven Gaussian readings $t_m = (2Y - 1)\,s_m + \varepsilon_m$, where $s_m = \Phi^{-1}(a_m)$ corresponds to nominal accuracies $(0.95,\, 0.85,\, 0.82,\, 0.79,\, 0.77,\, 0.73,\, 0.68)$. The six stable models ($m = 1, \dots, 6$) share pairwise noise correlation $\rho = \text{correlation}$, forming correlation matrix $\Sigma_{\text{stable}}$ with strength vector $\mathbf{s}_{\text{stable}} = (s_1, \dots, s_6)^\top$. Model $0$ is independent of the block, but with probability $\delta = \text{fault_rate}$ its reading is negated ($t_0 \leftarrow -t_0$). Each model reports $p_m = \sigma(2 s_m t_m)$.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |

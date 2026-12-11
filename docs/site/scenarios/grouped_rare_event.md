@@ -13,14 +13,14 @@ Captures the statistical reality of medical imaging and remote sensing segmentat
 
 ## Generative Model & Bayes Oracle
 
-Group instances into scenes $g(i) = \lfloor i / L \rfloor$ of length $L = \text{scene\_size}$. Draw independent standard normal scene and row signals $u_g, v_i \sim \mathcal{N}(0, 1)$ to form the latent logit $\xi_i$ and binary label $Y_i$:
+Group instances into scenes $g(i) = \lfloor i / L \rfloor$ of length $L = \text{scene_size}$. Draw independent standard normal scene and row signals $u_g, v_i \sim \mathcal{N}(0, 1)$ to form the latent logit $\xi_i$ and binary label $Y_i$:
 
 $$
-\xi_i = 0.9\, u_{g(i)} + 0.8\, v_i - \text{event\_offset}, \qquad
+\xi_i = 0.9\, u_{g(i)} + 0.8\, v_i - \text{event_offset}, \qquad
 Y_i \sim \operatorname{Bernoulli}\!\bigl(\sigma(1.8\,\xi_i)\bigr).
 $$
 
-Each of the eight base models emits $p_{i,m} = \sigma(\beta\,\xi_i + \sigma_{\text{res}}\, d_m\, e_{i,m})$, where $\beta = \text{provider\_signal\_slope} = 1.3$, $\sigma_{\text{res}} = \sqrt{0.5^2 + 0.5^2 + 0.85^2 + 0.5^2} \approx 1.21$ is the baseline noise scale, $d_m$ are normalised relative noise scales spread by `heterogeneity` $= 0.50$, and $e_{i,m}$ is a unit-variance Gaussian residual combining scene persistence (`scene_error_share` $= 0.85$) and cross-model bloc correlation (`common_error_share` $= 0.35$). On a random 20% of scenes, model 3 (`provider_3`) is pulled toward the true logit $1.8\,\xi_i$ with weight `specialist_strength` $= 0.75$.
+Each of the eight base models emits $p_{i,m} = \sigma(\beta\,\xi_i + \sigma_{\text{res}}\, d_m\, e_{i,m})$, where $\beta = \text{provider_signal_slope} = 1.3$, $\sigma_{\text{res}} = \sqrt{0.5^2 + 0.5^2 + 0.85^2 + 0.5^2} \approx 1.21$ is the baseline noise scale, $d_m$ are normalised relative noise scales spread by `heterogeneity` $= 0.50$, and $e_{i,m}$ is a unit-variance Gaussian residual combining scene persistence (`scene_error_share` $= 0.85$) and cross-model bloc correlation (`common_error_share` $= 0.35$). On a random 20% of scenes, model 3 (`provider_3`) is pulled toward the true logit $1.8\,\xi_i$ with weight `specialist_strength` $= 0.75$.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |

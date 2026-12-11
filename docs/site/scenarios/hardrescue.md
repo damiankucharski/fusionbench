@@ -13,7 +13,7 @@ The dual of `hardveto`: a positive outcome occurs if *any* of $d$ latent conditi
 
 ## Generative Model & Bayes Oracle
 
-Draw $d = \text{n\_detect}$ independent latent bits $C_1, \dots, C_d \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigvee_{j=1}^{d} C_j$. Each condition $C_j$ is observed by `rep` $= 2$ conditionally independent calibrated detectors $p_{j,i}$ of accuracy $0.88$.
+Draw $d = \text{n_detect}$ independent latent bits $C_1, \dots, C_d \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigvee_{j=1}^{d} C_j$. Each condition $C_j$ is observed by `rep` $= 2$ conditionally independent calibrated detectors $p_{j,i}$ of accuracy $0.88$.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |

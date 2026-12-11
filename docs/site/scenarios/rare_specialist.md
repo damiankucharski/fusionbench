@@ -13,10 +13,10 @@ Combines context routing with severe subpopulation scarcity. Because the special
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and region indicator $R \sim \operatorname{Bernoulli}(\pi_R)$ with prevalence $\pi_R = \text{region\_prevalence} = 0.10$. Three binary votes $(g, s, c) \in \{0, 1\}^3$ are drawn independently given $(Y, R)$:
+Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and region indicator $R \sim \operatorname{Bernoulli}(\pi_R)$ with prevalence $\pi_R = \text{region_prevalence} = 0.10$. Three binary votes $(g, s, c) \in \{0, 1\}^3$ are drawn independently given $(Y, R)$:
 
 * `generalist` ($g$): matches $Y$ with accuracy $a_G = 0.75$ (reports $0.75$ or $0.25$);
-* `specialist` ($s$): matches $Y$ with accuracy $0.5 + R \cdot \Delta_S$, where $\Delta_S = \text{specialist\_gain} = 0.40$ ($90\%$ inside its region, $50\%$ outside; reports $0.75$ or $0.25$);
+* `specialist` ($s$): matches $Y$ with accuracy $0.5 + R \cdot \Delta_S$, where $\Delta_S = \text{specialist_gain} = 0.40$ ($90\%$ inside its region, $50\%$ outside; reports $0.75$ or $0.25$);
 * `routing_cue` ($c$): matches $R$ with accuracy $a_C = 0.85$ (reports $0.75$ or $0.25$).
 
 | Model columns | Role in the ensemble pool |

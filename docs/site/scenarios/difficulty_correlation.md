@@ -13,14 +13,14 @@ In stationary error correlation scenarios, a single constant covariance matrix g
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and latent difficulty $H \sim \operatorname{Bernoulli}(\pi_H)$ with $\pi_H = \text{hard\_fraction} = 0.45$. Set $s_0 = \Phi^{-1}(\text{easy\_accuracy})$ and $s_1 = \Phi^{-1}(\text{hard\_accuracy})$, where $\Phi^{-1}$ is the standard normal quantile function. Conditional on $(Y, H)$, draw latent scores $\mathbf{t} \in \mathbb{R}^K$ from
+Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and latent difficulty $H \sim \operatorname{Bernoulli}(\pi_H)$ with $\pi_H = \text{hard_fraction} = 0.45$. Set $s_0 = \Phi^{-1}(\text{easy_accuracy})$ and $s_1 = \Phi^{-1}(\text{hard_accuracy})$, where $\Phi^{-1}$ is the standard normal quantile function. Conditional on $(Y, H)$, draw latent scores $\mathbf{t} \in \mathbb{R}^K$ from
 
 $$
 \mathbf{t} \mid (Y, H = 0) \sim \mathcal{N}\bigl((2Y - 1)s_0 \mathbf{1},\; I_K\bigr), \qquad
 \mathbf{t} \mid (Y, H = 1) \sim \mathcal{N}\bigl((2Y - 1)s_1 \mathbf{1},\; (1 - \rho) I_K + \rho \mathbf{1}\mathbf{1}^\top\bigr),
 $$
 
-where $\rho = \text{hard\_corr} = 0.92$. Each base model reports $p_m(1) = \sigma(2 \bar{s}\, t_m)$ with fixed scale $\bar{s} = \sqrt{(1 - \pi_H)s_0^2 + \pi_H s_1^2}$, keeping the mapping invertible without leaking $H$.
+where $\rho = \text{hard_corr} = 0.92$. Each base model reports $p_m(1) = \sigma(2 \bar{s}\, t_m)$ with fixed scale $\bar{s} = \sqrt{(1 - \pi_H)s_0^2 + \pi_H s_1^2}$, keeping the mapping invertible without leaking $H$.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |

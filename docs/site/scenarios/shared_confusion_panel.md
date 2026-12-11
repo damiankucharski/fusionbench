@@ -13,7 +13,7 @@ Extends `multiclass_provider_panel` with exact, controllable matrices for redire
 
 ## Generative Model & Bayes Oracle
 
-Starts from `multiclass_provider_panel` predictions. With probability `strength`, each model $j \in \{0, 1, 2\}$ selects either the shared destination matrix `shared_matrix` (probability $1 - \text{deviation\_mix}$) or its own `provider_matrices[j]` (probability `deviation_mix`), draws a wrong destination class $d \neq Y$ proportional to row $Y$, and swaps $p_{j, d}$ with its largest incorrect class score. At the default settings (`strength=0.0`, `shared_matrix=None`), no swaps are injected.
+Starts from `multiclass_provider_panel` predictions. With probability `strength`, each model $j \in \{0, 1, 2\}$ selects either the shared destination matrix `shared_matrix` (probability $1 - \text{deviation_mix}$) or its own `provider_matrices[j]` (probability `deviation_mix`), draws a wrong destination class $d \neq Y$ proportional to row $Y$, and swaps $p_{j, d}$ with its largest incorrect class score. At the default settings (`strength=0.0`, `shared_matrix=None`), no swaps are injected.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |

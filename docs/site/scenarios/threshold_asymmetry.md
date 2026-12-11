@@ -13,13 +13,13 @@ Models practical ensembles whose members were trained with different loss functi
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Bernoulli}(\pi)$ with positive prevalence $\pi = \text{positive\_prevalence} = 0.15$ and prior logit $\ell_0 = \log(\pi / (1 - \pi))$. Set signal strength $s = \Phi^{-1}(\text{accuracy})$, where $\Phi^{-1}$ is the standard normal quantile function. For each base model $m \in \{0, \dots, K-1\}$, draw independent noise $\varepsilon_m \sim \mathcal{N}(0, 1)$, form the latent score $t_m = (2Y - 1)s + \varepsilon_m$, and report
+Draw $Y \sim \operatorname{Bernoulli}(\pi)$ with positive prevalence $\pi = \text{positive_prevalence} = 0.15$ and prior logit $\ell_0 = \log(\pi / (1 - \pi))$. Set signal strength $s = \Phi^{-1}(\text{accuracy})$, where $\Phi^{-1}$ is the standard normal quantile function. For each base model $m \in \{0, \dots, K-1\}$, draw independent noise $\varepsilon_m \sim \mathcal{N}(0, 1)$, form the latent score $t_m = (2Y - 1)s + \varepsilon_m$, and report
 
 $$
 \ell_m = \ell_0 + 2 s t_m + b_m, \qquad p_m(1) = \sigma(\ell_m),
 $$
 
-where $\sigma(z) = (1 + e^{-z})^{-1}$ is the logistic sigmoid and the model intercepts $b_m$ are evenly spaced across $[-\text{bias\_spread}, +\text{bias\_spread}]$ plus $\text{bias\_shift}$.
+where $\sigma(z) = (1 + e^{-z})^{-1}$ is the logistic sigmoid and the model intercepts $b_m$ are evenly spaced across $[-\text{bias_spread}, +\text{bias_spread}]$ plus $\text{bias_shift}$.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |

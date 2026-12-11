@@ -13,7 +13,7 @@ Isolates the penalty of uniform pooling when a model pool contains uninformative
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Bernoulli}(0.5)$. The first $K_{\text{good}} = \text{n\_good}$ models follow the calibrated Gaussian detector law with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). The remaining $K_{\text{bad}} = \text{n\_bad}$ models emit noise scores independent of $Y$:
+Draw $Y \sim \operatorname{Bernoulli}(0.5)$. The first $K_{\text{good}} = \text{n_good}$ models follow the calibrated Gaussian detector law with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). The remaining $K_{\text{bad}} = \text{n_bad}$ models emit noise scores independent of $Y$:
 
 $$
 p_m = \sigma(\varepsilon_m), \qquad \varepsilon_m \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 0.3^2).

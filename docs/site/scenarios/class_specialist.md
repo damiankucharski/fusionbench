@@ -20,7 +20,7 @@ z_{g, c} = s_{\text{gen}}\,\mathbb{1}[c = Y] + \varepsilon_{g, c}, \qquad
 z_{\text{spec}_r, c} = s_{\text{spec}}\,\mathbb{1}[Y = r \land c = r] + \varepsilon_{\text{spec}_r, c},
 $$
 
-for generalists $g \in \{0, \dots, k_{\text{gen}}-1\}$ with $s_{\text{gen}} = \text{generalist\_strength} = 1.6$ and specialists $r \in \{0, \dots, C-1\}$ with $s_{\text{spec}} = \text{specialist\_strength} = 3.2$.
+for generalists $g \in \{0, \dots, k_{\text{gen}}-1\}$ with $s_{\text{gen}} = \text{generalist_strength} = 1.6$ and specialists $r \in \{0, \dots, C-1\}$ with $s_{\text{spec}} = \text{specialist_strength} = 3.2$.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |

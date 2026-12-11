@@ -13,7 +13,7 @@ Tests whether a fusion method can compensate for heterogeneous confidence calibr
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and generate $K$ conditionally independent calibrated scores $u_m = \sigma(2 s\, t_m)$ with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). Assign evenly spaced reference multipliers $\tilde{\kappa}_m \in [0.5, 2.5]$ scaled by the exponent $\gamma = \text{temperature\_range}$:
+Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and generate $K$ conditionally independent calibrated scores $u_m = \sigma(2 s\, t_m)$ with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). Assign evenly spaced reference multipliers $\tilde{\kappa}_m \in [0.5, 2.5]$ scaled by the exponent $\gamma = \text{temperature_range}$:
 
 $$
 \kappa_m = \tilde{\kappa}_m^{\,\gamma}, \qquad p_m = \sigma\!\left(\kappa_m \operatorname{logit}(u_m)\right).

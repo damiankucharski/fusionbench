@@ -13,7 +13,7 @@ Directly measures the risk of false discoveries during ensemble search. In the d
 
 ## Generative Model & Bayes Oracle
 
-Draw the anchor score $P_0 \sim \operatorname{Beta}(2, 2)$ and label $Y \sim \operatorname{Bernoulli}(P_0)$. Let $q = \text{candidate\_accuracy}$ and define the marginal vote probability $m(P_0) = P_0 q + (1 - P_0)(1 - q)$. For each candidate $j \in \{1,\dots,K_{\text{cand}}\}$, draw a binary vote $V_j \in \{0, 1\}$ and report its Bayesian update $P_j$:
+Draw the anchor score $P_0 \sim \operatorname{Beta}(2, 2)$ and label $Y \sim \operatorname{Bernoulli}(P_0)$. Let $q = \text{candidate_accuracy}$ and define the marginal vote probability $m(P_0) = P_0 q + (1 - P_0)(1 - q)$. For each candidate $j \in \{1,\dots,K_{\text{cand}}\}$, draw a binary vote $V_j \in \{0, 1\}$ and report its Bayesian update $P_j$:
 
 $$
 V_j \sim \begin{cases}
