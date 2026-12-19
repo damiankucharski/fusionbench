@@ -32,6 +32,7 @@ parameters:
   law: Conditional label rule, either `"composition"` (min/max formula) or `"logit"` (additive logit control) on identical inputs.
   corner_probability: Probability in [0, 1] of drawing from extreme corner scores rather than the interior grid.
   temperature_range: Exponent in [0, 1] applied to the evenly spaced logit multipliers on [0.5, 2.5]. Setting 0.0 yields calibrated models.
+  oracle_version: Oracle inversion version. `"v1"` preserves published reference v1 early clipping when `temperature_range=1.0`; `"v2"` inverts temperature before handling detector clipping limits for every `temperature_range`.
   deviation_mix: Probability in [0, 1] that a confused prediction uses a destination class specific to that model rather than the shared confusion matrix.
   region_prevalence: Probability in [0, 1] that an instance lies in the active region of the specialist.
   specialist_gain: Accuracy advantage of the specialist above 0.5 inside its active region, in [0, 0.5].
@@ -102,11 +103,14 @@ scenarios:
     title: Independent Committee
     subtitle: Conditionally independent calibrated classifiers where summing log-odds outperforms averaging probabilities.
     challenge: >
-      Serves as the clean stationary baseline of the benchmark. Every base model is marginally calibrated
-      and observes conditionally independent Gaussian evidence about a balanced binary label. Although simple
-      probability averaging matches the Bayes decision boundary in accuracy, it systematically underestimates
-      joint certainty when models agree, losing proper scoring performance (Brier and log-loss) relative to
-      aggregating log-odds.
+      Serves as the clean stationary baseline of the benchmark, isolating the gap between decision accuracy
+      and probability calibration. Every base model is marginally calibrated and observes conditionally
+      independent Gaussian evidence about a balanced binary label. At seed 1729 across 1,024 test rows,
+      simple probability averaging and the Bayes posterior both classify 1,002 instances correctly and
+      disagree on only 4 decisions, yet their Brier losses are 0.2402 and 0.0318. Averaging systematically
+      underestimates joint certainty when models agree, losing proper scoring performance relative to
+      aggregating log odds. At the two model boundary (`k = 2`), balanced averaging and the Bayes posterior
+      match exactly; divergence emerges for `k >= 3`.
     model: |
       Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and set the Gaussian separation parameter $s = \Phi^{-1}(\text{accuracy})$, where $\Phi^{-1}$ is the inverse standard normal CDF. Each base model $m \in \{1,\dots,K\}$ observes an independent noisy reading $t_m$ and reports its exact marginal posterior using the logistic sigmoid $\sigma(z) = (1 + e^{-z})^{-1}$:
 
@@ -125,8 +129,8 @@ scenarios:
     oracle_kind: exact
     primary_knobs: ["k", "accuracy"]
     intervention_note: >
-      Sweep `k` from 2 to 20 to observe how probability averaging progressively underestimates joint certainty
-      compared with log-odds summation, even when both rules achieve nearly identical classification accuracy.
+      Sweep `k` from 2 to 20 to compare decision accuracy against confidence quality: averaging matches Bayes
+      exactly at `k = 2` and diverges progressively for `k >= 3` as joint certainty grows.
     try_parameters: {"k": 2}
     try_label: "Two models (k=2)"
     sweep:
@@ -144,7 +148,7 @@ scenarios:
       probability averaging and unweighted voting are dominated by the overconfident members, inflating both
       log-loss and Brier score.
     model: |
-      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and generate $K$ conditionally independent calibrated scores $u_m = \sigma(2 s\, t_m)$ with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). Assign evenly spaced reference multipliers $\tilde{\kappa}_m \in [0.5, 2.5]$ scaled by the exponent $\gamma = \text{temperature\_range}$:
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and generate $K$ conditionally independent calibrated scores $u_m = \sigma(2 s\, t_m)$ with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). Assign evenly spaced reference multipliers $\tilde{\kappa}_m \in [0.5, 2.5]$ scaled by the exponent $\gamma = \text{temperature_range}$:
 
       $$
       \kappa_m = \tilde{\kappa}_m^{\,\gamma}, \qquad p_m = \sigma\!\left(\kappa_m \operatorname{logit}(u_m)\right).
@@ -182,7 +186,7 @@ scenarios:
       across multiple models, multiplicative aggregation in log space achieves substantially lower Brier loss
       and sharper calibration than simple averaging.
     model: |
-      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ and set the separation scale $s = \Phi^{-1}(\text{accuracy})\sqrt{2}$, where $\Phi^{-1}$ is the inverse standard normal CDF. For each model $m \in \{1,\dots,K\}$ and class $c \in \{0,\dots,C-1\}$, form noisy logits using the indicator $\mathbb{1}[c = Y]$ and apply softmax:
+      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ and define the monotone signal strength scale $s = \Phi^{-1}(\min(\text{accuracy}, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$, where $\Phi^{-1}$ is the inverse standard normal CDF. Here `accuracy` acts as a signal strength parameter rather than exact multiclass top 1 accuracy (at default $C = 5$ and `accuracy=0.60`, empirical single model accuracy is roughly 30.5%). For each model $m \in \{1,\dots,K\}$ and class $c \in \{0,\dots,C-1\}$, form noisy logits using the indicator $\mathbb{1}[c = Y]$ and apply softmax:
 
       $$
       z_{m,c} = s\,\mathbb{1}[c = Y] + \varepsilon_{m,c}, \quad \varepsilon_{m,c} \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1),
@@ -219,13 +223,13 @@ scenarios:
       from a nonzero common shift, while ranking methods such as Top-N discard equally informative shifted models
       whose standalone Brier loss looks inflated.
     model: |
-      Draw $Y \sim \operatorname{Bernoulli}(\pi)$ with positive prevalence $\pi = \text{positive\_prevalence} = 0.15$ and prior logit $\ell_0 = \log(\pi / (1 - \pi))$. Set signal strength $s = \Phi^{-1}(\text{accuracy})$, where $\Phi^{-1}$ is the standard normal quantile function. For each base model $m \in \{0, \dots, K-1\}$, draw independent noise $\varepsilon_m \sim \mathcal{N}(0, 1)$, form the latent score $t_m = (2Y - 1)s + \varepsilon_m$, and report
+      Draw $Y \sim \operatorname{Bernoulli}(\pi)$ with positive prevalence $\pi = \text{positive_prevalence} = 0.15$ and prior logit $\ell_0 = \log(\pi / (1 - \pi))$. Set signal strength $s = \Phi^{-1}(\text{accuracy})$, where $\Phi^{-1}$ is the standard normal quantile function. For each base model $m \in \{0, \dots, K-1\}$, draw independent noise $\varepsilon_m \sim \mathcal{N}(0, 1)$, form the latent score $t_m = (2Y - 1)s + \varepsilon_m$, and report
 
       $$
       \ell_m = \ell_0 + 2 s t_m + b_m, \qquad p_m(1) = \sigma(\ell_m),
       $$
 
-      where $\sigma(z) = (1 + e^{-z})^{-1}$ is the logistic sigmoid and the model intercepts $b_m$ are evenly spaced across $[-\text{bias\_spread}, +\text{bias\_spread}]$ plus $\text{bias\_shift}$.
+      where $\sigma(z) = (1 + e^{-z})^{-1}$ is the logistic sigmoid and the model intercepts $b_m$ are evenly spaced across $[-\text{bias_spread}, +\text{bias_spread}]$ plus $\text{bias_shift}$.
     roles:
       - ["`model_0`, `model_1`", "Conservative detectors operating with higher precision and lower recall at threshold $0.5$."]
       - ["`model_2` … `model_5`", "Progressively more liberal detectors operating with higher recall and lower precision at threshold $0.5$."]
@@ -260,10 +264,10 @@ scenarios:
       label. Unweighted averaging shrinks joint confidence toward 0.5, whereas pruning by individual rank (`Top-N`)
       or regularised weighting easily separates signal from noise.
     model: |
-      Draw $Y \sim \operatorname{Bernoulli}(0.5)$. The first $K_{\text{good}} = \text{n\_good}$ models follow the calibrated Gaussian detector law with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). The remaining $K_{\text{bad}} = \text{n\_bad}$ models emit noise scores independent of $Y$:
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$. The first $K_{\text{good}} = \text{n_good}$ models follow the calibrated Gaussian detector law with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). The remaining $K_{\text{bad}} = \text{n_bad}$ models emit clipped Gaussian noise scores independent of $Y$:
 
       $$
-      p_m = \sigma(\varepsilon_m), \qquad \varepsilon_m \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 0.3^2).
+      p_m = \operatorname{clip}(0.5 + 0.05\, Z_m,\; 10^{-6},\; 1 - 10^{-6}), \qquad Z_m \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1).
       $$
     roles:
       - ["`good0` … `good3`", "Calibrated binary classifiers with independent errors ($82\\%$ accuracy)."]
@@ -295,7 +299,7 @@ scenarios:
       fit spurious weights to dozens of noise columns, inflating variance and inference cost, whereas parsimonious
       selectors must recover the sparse three-model support without overfitting.
     model: |
-      Identical generative law to `deadweight`, scaled to a wide pool with $K_{\text{good}} = 3$ calibrated detectors ($\text{accuracy} = 0.80$) and $K_{\text{bad}} = 97$ noise models independent of $Y$, where $p_m = \sigma(\varepsilon_m)$ with $\varepsilon_m \sim \mathcal{N}(0, 0.3^2)$.
+      Identical generative law to `deadweight`, scaled to a wide pool with $K_{\text{good}} = 3$ calibrated detectors ($\text{accuracy} = 0.80$) and $K_{\text{bad}} = 97$ noise models independent of $Y$, where $p_m = \operatorname{clip}(0.5 + 0.05\, Z_m, 10^{-6}, 1 - 10^{-6})$ with $Z_m \sim \mathcal{N}(0, 1)$.
     roles:
       - ["`good0` … `good2`", "Three conditionally independent calibrated models ($80\\%$ accuracy)."]
       - ["`bad0` … `bad96`", "Ninety-seven noise distractors independent of $Y$."]
@@ -327,7 +331,7 @@ scenarios:
       Setting `positive_control=True` grants genuine signal to exactly one candidate while keeping its marginal
       distribution given the anchor identical, separating conservative abstention from genuine statistical power.
     model: |
-      Draw the anchor score $P_0 \sim \operatorname{Beta}(2, 2)$ and label $Y \sim \operatorname{Bernoulli}(P_0)$. Let $q = \text{candidate\_accuracy}$ and define the marginal vote probability $m(P_0) = P_0 q + (1 - P_0)(1 - q)$. For each candidate $j \in \{1,\dots,K_{\text{cand}}\}$, draw a binary vote $V_j \in \{0, 1\}$ and report its Bayesian update $P_j$:
+      Draw the anchor score $P_0 \sim \operatorname{Beta}(2, 2)$ and label $Y \sim \operatorname{Bernoulli}(P_0)$. Let $q = \text{candidate_accuracy}$ and define the marginal vote probability $m(P_0) = P_0 q + (1 - P_0)(1 - q)$. For each candidate $j \in \{1,\dots,K_{\text{cand}}\}$, draw a binary vote $V_j \in \{0, 1\}$ and report its Bayesian update $P_j$:
 
       $$
       V_j \sim \begin{cases}
@@ -407,7 +411,7 @@ scenarios:
       on held-out data. Uniform averaging is dragged down by the eight noise distractors, whereas sparse selection
       and compact channel symmetric logit rules generalise cleanly.
     model: |
-      Draw $Y \sim \operatorname{Uniform}\{0, \dots, C-1\}$ with $C = 9$ classes and one-hot vector $\mathbf{e}_Y \in \{0, 1\}^C$. For the $n_{\text{good}} = 8$ informative models, draw shared noise $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ with equicorrelation $\rho = \text{corr} = 0.75$, form $\mathbf{z}_m = s\,\mathbf{e}_Y + \sqrt{\rho}\,\boldsymbol{\eta} + \sqrt{1-\rho}\,\boldsymbol{\varepsilon}_m$ ($s = \text{separation} = 2.6$), and emit individually calibrated probabilities $\mathbf{p}_m = \operatorname{softmax}(s\,\mathbf{z}_m)$. Each of the $n_{\text{bad}} = 8$ distractor models emits $\mathbf{p}_j = \operatorname{softmax}(\sigma_{\text{noise}}\,\mathbf{u}_j)$ with $\mathbf{u}_j \sim \mathcal{N}(\mathbf{0}, I_C)$ independent of $Y$ and $\sigma_{\text{noise}} = \text{noise\_scale} = 0.8$.
+      Draw $Y \sim \operatorname{Uniform}\{0, \dots, C-1\}$ with $C = 9$ classes and one-hot vector $\mathbf{e}_Y \in \{0, 1\}^C$. For the $n_{\text{good}} = 8$ informative models, draw shared noise $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ with equicorrelation $\rho = \text{corr} = 0.75$, form $\mathbf{z}_m = s\,\mathbf{e}_Y + \sqrt{\rho}\,\boldsymbol{\eta} + \sqrt{1-\rho}\,\boldsymbol{\varepsilon}_m$ ($s = \text{separation} = 2.6$), and emit individually calibrated probabilities $\mathbf{p}_m = \operatorname{softmax}(s\,\mathbf{z}_m)$. Each of the $n_{\text{bad}} = 8$ distractor models emits $\mathbf{p}_j = \operatorname{softmax}(\sigma_{\text{noise}}\,\mathbf{u}_j)$ with $\mathbf{u}_j \sim \mathcal{N}(\mathbf{0}, I_C)$ independent of $Y$ and $\sigma_{\text{noise}} = \text{noise_scale} = 0.8$.
     roles:
       - ["`good_0` … `good_7`", "Eight individually calibrated 9-class models sharing equicorrelated logit noise ($\\rho = 0.75$)."]
       - ["`noise_0` … `noise_7`", "Eight uninformative 9-class distractors whose 72 output coordinates inflate dense meta-learner capacity."]
@@ -441,7 +445,7 @@ scenarios:
       leaving negligible headroom above a single strong model. Complex fusion rules should neither degrade
       calibration nor pay the inference cost of retaining all six redundant models when one or two suffice.
     model: |
-      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$, let $\mathbf{e}_Y \in \{0, 1\}^C$ be the one-hot basis vector for class $Y$, and let $s = \Phi^{-1}(\text{accuracy})\sqrt{2}$. Draw a shared noise vector $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise vectors $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ (where $I_C$ is the $C \times C$ identity matrix), combined with shared variance weight $\rho = \text{corr}$:
+      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$, let $\mathbf{e}_Y \in \{0, 1\}^C$ be the one-hot basis vector for class $Y$, and define the monotone signal strength scale $s = \Phi^{-1}(\min(\text{accuracy}, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$. Here `accuracy` acts as a signal strength parameter (at default $C = 4$ and `accuracy=0.95`, empirical single model accuracy is roughly 89.9%). Draw a shared noise vector $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise vectors $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ (where $I_C$ is the $C \times C$ identity matrix), combined with shared variance weight $\rho = \text{corr}$:
 
       $$
       \mathbf{z}_m = s\,\mathbf{e}_Y + \sqrt{\rho}\,\boldsymbol{\eta} + \sqrt{1-\rho}\,\boldsymbol{\varepsilon}_m,
@@ -559,7 +563,7 @@ scenarios:
       the entire stable committee; the Bayes posterior instead *saturates* (bounds) the log-odds contribution
       of the faulty sensor.
     model: |
-      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and seven Gaussian readings $t_m = (2Y - 1)\,s_m + \varepsilon_m$, where $s_m = \Phi^{-1}(a_m)$ corresponds to nominal accuracies $(0.95,\, 0.85,\, 0.82,\, 0.79,\, 0.77,\, 0.73,\, 0.68)$. The six stable models ($m = 1, \dots, 6$) share pairwise noise correlation $\rho = \text{correlation}$, forming correlation matrix $\Sigma_{\text{stable}}$ with strength vector $\mathbf{s}_{\text{stable}} = (s_1, \dots, s_6)^\top$. Model $0$ is independent of the block, but with probability $\delta = \text{fault\_rate}$ its reading is negated ($t_0 \leftarrow -t_0$). Each model reports $p_m = \sigma(2 s_m t_m)$.
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and seven Gaussian readings $t_m = (2Y - 1)\,s_m + \varepsilon_m$, where $s_m = \Phi^{-1}(a_m)$ corresponds to nominal accuracies $(0.95,\, 0.85,\, 0.82,\, 0.79,\, 0.77,\, 0.73,\, 0.68)$. The six stable models ($m = 1, \dots, 6$) share pairwise noise correlation $\rho = \text{correlation}$, forming correlation matrix $\Sigma_{\text{stable}}$ with strength vector $\mathbf{s}_{\text{stable}} = (s_1, \dots, s_6)^\top$. Model $0$ is independent of the block, but with probability $\delta = \text{fault_rate}$ its reading is negated ($t_0 \leftarrow -t_0$). Each model reports $p_m = \sigma(2 s_m t_m)$.
     roles:
       - ["`unstable`", "Strong detector ($95\\%$ intact accuracy) subject to random polarity flips at rate $\\delta = 0.10$."]
       - ["`stable_1` … `stable_6`", "Six reliable detectors of decreasing accuracy ($85\\%$ down to $68\\%$) sharing noise correlation $\\rho = 0.65$."]
@@ -596,7 +600,7 @@ scenarios:
       preserving the probability assigned to the true class while creating a signature across classes that full
       multinomial stacking can learn.
     model: |
-      Built atop `shared_confusion_panel` with $C = 10$ classes, three heterogeneous base models (continuous, 31 votes, and 7 votes), `strength=1.0`, and symmetric confusion target $3 \leftrightarrow 8$. For each instance with $Y \in \{3, 8\}$, each model swaps its largest incorrect class probability into the paired class (with probability $1 - \text{deviation\_mix}$) or into a destination class $j$ private to model $j \in \{0, 1, 2\}$ (with probability `deviation_mix`), leaving $p_{j,Y}$ and the sorted probability multiset unchanged.
+      Built atop `shared_confusion_panel` with $C = 10$ classes, three heterogeneous base models (continuous, 31 votes, and 7 votes), `strength=1.0`, and symmetric confusion target $3 \leftrightarrow 8$. For each instance with $Y \in \{3, 8\}$, each model swaps its largest incorrect class probability into the paired class (with probability $1 - \text{deviation_mix}$) or into a destination class $j$ private to model $j \in \{0, 1, 2\}$ (with probability `deviation_mix`), leaving $p_{j,Y}$ and the sorted probability multiset unchanged.
     roles:
       - ["`provider_0`", "Strongest continuous 10-class model (strength $1.0$, temperature $1.5$)."]
       - ["`provider_1`", "Intermediate discrete model reporting proportions over $31$ votes (strength $0.9$)."]
@@ -630,14 +634,14 @@ scenarios:
       independent confirmations, so every linear combiner becomes overconfident on hard rows while nonlinear methods
       can dampen confidence selectively using cross model spread.
     model: |
-      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and latent difficulty $H \sim \operatorname{Bernoulli}(\pi_H)$ with $\pi_H = \text{hard\_fraction} = 0.45$. Set $s_0 = \Phi^{-1}(\text{easy\_accuracy})$ and $s_1 = \Phi^{-1}(\text{hard\_accuracy})$, where $\Phi^{-1}$ is the standard normal quantile function. Conditional on $(Y, H)$, draw latent scores $\mathbf{t} \in \mathbb{R}^K$ from
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and latent difficulty $H \sim \operatorname{Bernoulli}(\pi_H)$ with $\pi_H = \text{hard_fraction} = 0.45$. Set $s_0 = \Phi^{-1}(\text{easy_accuracy})$ and $s_1 = \Phi^{-1}(\text{hard_accuracy})$, where $\Phi^{-1}$ is the standard normal quantile function. Conditional on $(Y, H)$, draw latent scores $\mathbf{t} \in \mathbb{R}^K$ from
 
       $$
       \mathbf{t} \mid (Y, H = 0) \sim \mathcal{N}\bigl((2Y - 1)s_0 \mathbf{1},\; I_K\bigr), \qquad
       \mathbf{t} \mid (Y, H = 1) \sim \mathcal{N}\bigl((2Y - 1)s_1 \mathbf{1},\; (1 - \rho) I_K + \rho \mathbf{1}\mathbf{1}^\top\bigr),
       $$
 
-      where $\rho = \text{hard\_corr} = 0.92$. Each base model reports $p_m(1) = \sigma(2 \bar{s}\, t_m)$ with fixed scale $\bar{s} = \sqrt{(1 - \pi_H)s_0^2 + \pi_H s_1^2}$, keeping the mapping invertible without leaking $H$.
+      where $\rho = \text{hard_corr} = 0.92$. Each base model reports $p_m(1) = \sigma(2 \bar{s}\, t_m)$ with fixed scale $\bar{s} = \sqrt{(1 - \pi_H)s_0^2 + \pi_H s_1^2}$, keeping the mapping invertible without leaking $H$.
     roles:
       - ["`model_0` … `model_5`", "Six exchangeable binary models whose errors are independent on easy instances ($85\\%$ accuracy) and strongly correlated on hard instances ($65\\%$ accuracy, $\\rho = 0.92$)."]
     oracle: |
@@ -707,7 +711,7 @@ scenarios:
       by replicate detectors. When only one condition fires, probability averaging dilutes its strong positive
       signal across the remaining inactive groups, whereas max-like or noisy-OR fusion preserves the rescue.
     model: |
-      Draw $d = \text{n\_detect}$ independent latent bits $C_1, \dots, C_d \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigvee_{j=1}^{d} C_j$. Each condition $C_j$ is observed by `rep` $= 2$ conditionally independent calibrated detectors $p_{j,i}$ of accuracy $0.88$.
+      Draw $d = \text{n_detect}$ independent latent bits $C_1, \dots, C_d \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigvee_{j=1}^{d} C_j$. Each condition $C_j$ is observed by `rep` $= 2$ conditionally independent calibrated detectors $p_{j,i}$ of accuracy $0.88$.
     roles:
       - ["`c0_d0`, `c0_d1`", "Replicate detectors for latent trigger condition $C_1$."]
       - ["`c1_d0`, `c1_d1`", "Replicate detectors for latent trigger condition $C_2$."]
@@ -1015,10 +1019,10 @@ scenarios:
       generalist. Global model selection (`Top-N`) discards it outright, and fixed linear weights cannot activate
       it selectively when `routing_cue` fires.
     model: |
-      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and region indicator $R \sim \operatorname{Bernoulli}(\pi_R)$ with prevalence $\pi_R = \text{region\_prevalence} = 0.10$. Three binary votes $(g, s, c) \in \{0, 1\}^3$ are drawn independently given $(Y, R)$:
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and region indicator $R \sim \operatorname{Bernoulli}(\pi_R)$ with prevalence $\pi_R = \text{region_prevalence} = 0.10$. Three binary votes $(g, s, c) \in \{0, 1\}^3$ are drawn independently given $(Y, R)$:
 
       * `generalist` ($g$): matches $Y$ with accuracy $a_G = 0.75$ (reports $0.75$ or $0.25$);
-      * `specialist` ($s$): matches $Y$ with accuracy $0.5 + R \cdot \Delta_S$, where $\Delta_S = \text{specialist\_gain} = 0.40$ ($90\%$ inside its region, $50\%$ outside; reports $0.75$ or $0.25$);
+      * `specialist` ($s$): matches $Y$ with accuracy $0.5 + R \cdot \Delta_S$, where $\Delta_S = \text{specialist_gain} = 0.40$ ($90\%$ inside its region, $50\%$ outside; reports $0.75$ or $0.25$);
       * `routing_cue` ($c$): matches $R$ with accuracy $a_C = 0.85$ (reports $0.75$ or $0.25$).
     roles:
       - ["`generalist`", "Moderate classifier ($75\\%$ accuracy) active uniformly across all instances."]
@@ -1095,7 +1099,7 @@ scenarios:
       z_{\text{spec}_r, c} = s_{\text{spec}}\,\mathbb{1}[Y = r \land c = r] + \varepsilon_{\text{spec}_r, c},
       $$
 
-      for generalists $g \in \{0, \dots, k_{\text{gen}}-1\}$ with $s_{\text{gen}} = \text{generalist\_strength} = 1.6$ and specialists $r \in \{0, \dots, C-1\}$ with $s_{\text{spec}} = \text{specialist\_strength} = 3.2$.
+      for generalists $g \in \{0, \dots, k_{\text{gen}}-1\}$ with $s_{\text{gen}} = \text{generalist_strength} = 1.6$ and specialists $r \in \{0, \dots, C-1\}$ with $s_{\text{spec}} = \text{specialist_strength} = 3.2$.
     roles:
       - ["`generalist_0`, `generalist_1`", "Moderate multiclass models informative across all six classes."]
       - ["`specialist_0` … `specialist_5`", "Dedicated specialists: `specialist_r` detects class $r$ strongly when $Y = r$ and emits isotropic noise on all other classes."]
@@ -1259,9 +1263,9 @@ scenarios:
       Isolates robustness to noisy annotations on the fitting split (such as imperfect validation masks in remote
       sensing or medical segmentation). Four calibrated models observe the true binary label while twelve noise
       models emit uninformative predictions; 20% of observed labels on the fitting split are flipped symmetrically
-      while test labels remain clean. High capacity combiners (such as boosted trees) push fitting Brier loss below
-      the irreducible Bayes noise floor by memorising corrupted rows through the twelve distractors, whereas
-      parsimonious selection rules stay anchored to the four informative members.
+      while test labels remain clean. High capacity combiners (such as boosted trees) memorize corrupted fitting
+      rows through the twelve distractors, creating large gaps between low noisy fit loss and elevated clean test
+      loss, whereas parsimonious selection rules stay anchored to the four informative members.
     model: |
       In each split, draw clean labels $Y_{\text{clean}} \sim \operatorname{Bernoulli}(0.5)$ and signal strength $s = \Phi^{-1}(\text{accuracy})$. The $n_{\text{good}} = 4$ informative models draw independent scores $t_m = (2 Y_{\text{clean}} - 1)s + \varepsilon_m$ and report $p_m(1) = \sigma(2 s t_m)$. The $n_{\text{bad}} = 12$ distractors draw independent logits $\ell_j \sim \mathcal{N}(0, 0.6^2)$ and report $p_j(1) = \sigma(\ell_j)$. Observed labels $Y$ flip $Y_{\text{clean}}$ independently with probability $\eta_{\text{split}}$ (`fit_label_noise` $= 0.20$ on fit, `test_label_noise` $= 0.0$ on test).
     roles:
@@ -1277,7 +1281,9 @@ scenarios:
     primary_knobs: ["fit_label_noise", "n_bad", "accuracy"]
     intervention_note: >
       Set `fit_label_noise=0.0` as the clean fitting control, then increase `fit_label_noise` toward `0.35` to
-      expose which meta-learners drop below the fit Bayes floor through memorisation.
+      compare noisy fit loss against clean test risk and expected excess Brier. Finite sample variation can place
+      a fixed rule slightly below the empirical fit oracle, so judge memorization using held out clean risk and
+      known flips rather than the empirical fit gap alone.
     try_parameters: {"fit_label_noise": 0.0}
     try_label: "Clean fitting labels (fit_label_noise=0.0)"
     sweep:
@@ -1298,14 +1304,14 @@ scenarios:
       and a specialist active on 20% of scenes, validation at the row level drastically underestimates selection
       uncertainty.
     model: |
-      Group instances into scenes $g(i) = \lfloor i / L \rfloor$ of length $L = \text{scene\_size}$. Draw independent standard normal scene and row signals $u_g, v_i \sim \mathcal{N}(0, 1)$ to form the latent logit $\xi_i$ and binary label $Y_i$:
+      Group instances into scenes $g(i) = \lfloor i / L \rfloor$ of length $L = \text{scene_size}$. Draw independent standard normal scene and row signals $u_g, v_i \sim \mathcal{N}(0, 1)$ to form the latent logit $\xi_i$ and binary label $Y_i$:
 
       $$
-      \xi_i = 0.9\, u_{g(i)} + 0.8\, v_i - \text{event\_offset}, \qquad
+      \xi_i = 0.9\, u_{g(i)} + 0.8\, v_i - \text{event_offset}, \qquad
       Y_i \sim \operatorname{Bernoulli}\!\bigl(\sigma(1.8\,\xi_i)\bigr).
       $$
 
-      Each of the eight base models emits $p_{i,m} = \sigma(\beta\,\xi_i + \sigma_{\text{res}}\, d_m\, e_{i,m})$, where $\beta = \text{provider\_signal\_slope} = 1.3$, $\sigma_{\text{res}} = \sqrt{0.5^2 + 0.5^2 + 0.85^2 + 0.5^2} \approx 1.21$ is the baseline noise scale, $d_m$ are normalised relative noise scales spread by `heterogeneity` $= 0.50$, and $e_{i,m}$ is a unit-variance Gaussian residual combining scene persistence (`scene_error_share` $= 0.85$) and cross-model bloc correlation (`common_error_share` $= 0.35$). On a random 20% of scenes, model 3 (`provider_3`) is pulled toward the true logit $1.8\,\xi_i$ with weight `specialist_strength` $= 0.75$.
+      Each of the eight base models emits $p_{i,m} = \sigma(\beta\,\xi_i + \sigma_{\text{res}}\, d_m\, e_{i,m})$, where $\beta = \text{provider_signal_slope} = 1.3$, $\sigma_{\text{res}} = \sqrt{0.5^2 + 0.5^2 + 0.85^2 + 0.5^2} \approx 1.21$ is the baseline noise scale, $d_m$ are normalised relative noise scales spread by `heterogeneity` $= 0.50$, and $e_{i,m}$ is a unit-variance Gaussian residual combining scene persistence (`scene_error_share` $= 0.85$) and cross-model bloc correlation (`common_error_share` $= 0.35$). On a random 20% of scenes, model 3 (`provider_3`) is pulled toward the true logit $1.8\,\xi_i$ with weight `specialist_strength` $= 0.75$.
     roles:
       - ["`provider_0` … `provider_7`", "Eight heterogeneous classifiers sharing errors across rows of a scene and across models; column 3 (`provider_3`) acts as a hidden specialist on selected scenes."]
     oracle: |
@@ -1395,7 +1401,7 @@ scenarios:
       differ simultaneously in strength, softmax temperature, shared error, difficulty attenuation, and reporting
       resolution, enabling controlled study of quantisation and temperature mismatch.
     model: |
-      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ ($C = 10$) and difficulty indicator $H \sim \operatorname{Bernoulli}(\text{hard\_fraction})$ (`hard_fraction` $= 0.15$). Each model $j \in \{0, 1, 2\}$ receives shared and private unit-variance Gaussian logits $\mathbf{z}_j$ for each class with pairwise correlation `shared_error` $= 0.65$, a true class boost $\text{separation} \cdot s_j \cdot (\text{hard\_scale} \text{ if } H = 1)$ using strength $s_j$ from `strengths`, optional `confusion_bias` on hard instances, and temperature scaling $\mathbf{p}_j = \operatorname{softmax}(\mathbf{z}_j / T_j)$ using $T_j$ from `temperatures`. Models 1 and 2 then draw multinomial vote frequencies of size `votes` $= (31, 7)$.
+      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ ($C = 10$) and difficulty indicator $H \sim \operatorname{Bernoulli}(\text{hard_fraction})$ (`hard_fraction` $= 0.15$). Each model $j \in \{0, 1, 2\}$ receives shared and private unit-variance Gaussian logits $\mathbf{z}_j$ for each class with pairwise correlation `shared_error` $= 0.65$, a true class boost $\text{separation} \cdot s_j \cdot (\text{hard_scale} \text{ if } H = 1)$ using strength $s_j$ from `strengths`, optional `confusion_bias` on hard instances, and temperature scaling $\mathbf{p}_j = \operatorname{softmax}(\mathbf{z}_j / T_j)$ using $T_j$ from `temperatures`. Models 1 and 2 then draw multinomial vote frequencies of size `votes` $= (31, 7)$.
     roles:
       - ["`provider_0`", "Strongest continuous model (strength $1.0$, temperature $1.5$, unquantised probabilities)."]
       - ["`provider_1`", "Intermediate discrete model (strength $0.9$, temperature $1.0$, $31$ votes)."]
@@ -1425,7 +1431,7 @@ scenarios:
       altering its true class probability or sorted score distribution, this generator isolates how much value
       a multiclass combiner extracts from *which* wrong class each base model prefers.
     model: |
-      Starts from `multiclass_provider_panel` predictions. With probability `strength`, each model $j \in \{0, 1, 2\}$ selects either the shared destination matrix `shared_matrix` (probability $1 - \text{deviation\_mix}$) or its own `provider_matrices[j]` (probability `deviation_mix`), draws a wrong destination class $d \neq Y$ proportional to row $Y$, and swaps $p_{j, d}$ with its largest incorrect class score. At the default settings (`strength=0.0`, `shared_matrix=None`), no swaps are injected.
+      Starts from `multiclass_provider_panel` predictions. With probability `strength`, each model $j \in \{0, 1, 2\}$ selects either the shared destination matrix `shared_matrix` (probability $1 - \text{deviation_mix}$) or its own `provider_matrices[j]` (probability `deviation_mix`), draws a wrong destination class $d \neq Y$ proportional to row $Y$, and swaps $p_{j, d}$ with its largest incorrect class score. At the default settings (`strength=0.0`, `shared_matrix=None`), no swaps are injected.
     roles:
       - ["`provider_0` … `provider_2`", "Three heterogeneous $C$-class base models subject to configurable shared or private wrong class swaps."]
     oracle: |

@@ -13,10 +13,10 @@ Isolates the penalty of uniform pooling when a model pool contains uninformative
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Bernoulli}(0.5)$. The first $K_{\text{good}} = \text{n_good}$ models follow the calibrated Gaussian detector law with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). The remaining $K_{\text{bad}} = \text{n_bad}$ models emit noise scores independent of $Y$:
+Draw $Y \sim \operatorname{Bernoulli}(0.5)$. The first $K_{\text{good}} = \text{n_good}$ models follow the calibrated Gaussian detector law with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). The remaining $K_{\text{bad}} = \text{n_bad}$ models emit clipped Gaussian noise scores independent of $Y$:
 
 $$
-p_m = \sigma(\varepsilon_m), \qquad \varepsilon_m \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 0.3^2).
+p_m = \operatorname{clip}(0.5 + 0.05\, Z_m,\; 10^{-6},\; 1 - 10^{-6}), \qquad Z_m \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1).
 $$
 
 | Model columns | Role in the ensemble pool |
@@ -36,7 +36,7 @@ $$
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/deadweight.png" alt="Deadweight Noise diagnostic figure">
-  <figcaption markdown="1">**Left:** Each point is one base model (fit vs. test Brier loss); informative models separate cleanly from the noise cloud. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `n_bad` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** Each point is one base model (fit vs. test Brier loss); informative models separate cleanly from the noise cloud. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Nested paired pools over `n_bad` keep labels and shared provider columns fixed across every prefix size, isolating pool scaling relative to the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
 | Method | Models used | Test Brier ↓ | Excess over Oracle |
@@ -47,7 +47,7 @@ $$
 | Caruana (Brier) | `4 / 10` | `0.1624` | `+0.1062` |
 | Stacking LR | `10 / 10` | `0.0587` | `+0.0025` |
 | Stacking GBDT | `10 / 10` | `0.0655` | `+0.0093` |
-| Bayes oracle | `10 / 10` | `0.0562` | — |
+| Bayes oracle | `4 / 10` | `0.0562` | — |
 
 ## Controlled Interventions
 

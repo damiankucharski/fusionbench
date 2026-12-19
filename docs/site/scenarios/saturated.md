@@ -13,7 +13,7 @@ Tests parsimony and the principle of doing no harm in a redundant pool of strong
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$, let $\mathbf{e}_Y \in \{0, 1\}^C$ be the one-hot basis vector for class $Y$, and let $s = \Phi^{-1}(\text{accuracy})\sqrt{2}$. Draw a shared noise vector $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise vectors $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ (where $I_C$ is the $C \times C$ identity matrix), combined with shared variance weight $\rho = \text{corr}$:
+Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$, let $\mathbf{e}_Y \in \{0, 1\}^C$ be the one-hot basis vector for class $Y$, and define the monotone signal strength scale $s = \Phi^{-1}(\min(\text{accuracy}, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$. Here `accuracy` acts as a signal strength parameter (at default $C = 4$ and `accuracy=0.95`, empirical single model accuracy is roughly 89.9%). Draw a shared noise vector $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise vectors $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ (where $I_C$ is the $C \times C$ identity matrix), combined with shared variance weight $\rho = \text{corr}$:
 
 $$
 \mathbf{z}_m = s\,\mathbf{e}_Y + \sqrt{\rho}\,\boldsymbol{\eta} + \sqrt{1-\rho}\,\boldsymbol{\varepsilon}_m,

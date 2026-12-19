@@ -13,7 +13,7 @@ Extends the stationary independent baseline to $C$ classes. Base models receive 
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ and set the separation scale $s = \Phi^{-1}(\text{accuracy})\sqrt{2}$, where $\Phi^{-1}$ is the inverse standard normal CDF. For each model $m \in \{1,\dots,K\}$ and class $c \in \{0,\dots,C-1\}$, form noisy logits using the indicator $\mathbb{1}[c = Y]$ and apply softmax:
+Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ and define the monotone signal strength scale $s = \Phi^{-1}(\min(\text{accuracy}, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$, where $\Phi^{-1}$ is the inverse standard normal CDF. Here `accuracy` acts as a signal strength parameter rather than exact multiclass top 1 accuracy (at default $C = 5$ and `accuracy=0.60`, empirical single model accuracy is roughly 30.5%). For each model $m \in \{1,\dots,K\}$ and class $c \in \{0,\dots,C-1\}$, form noisy logits using the indicator $\mathbb{1}[c = Y]$ and apply softmax:
 
 $$
 z_{m,c} = s\,\mathbb{1}[c = Y] + \varepsilon_{m,c}, \quad \varepsilon_{m,c} \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1),
@@ -36,7 +36,7 @@ $$
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/multiclass_committee.png" alt="Multiclass Committee diagnostic figure">
-  <figcaption markdown="1">**Left:** Multiplicative log-probability fusion concentrates far more probability mass on the true class than linear averaging. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `k` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** Multiplicative log-probability fusion concentrates far more probability mass on the true class than linear averaging. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Nested paired pools over `k` keep labels and shared provider columns fixed across every prefix size, isolating pool scaling relative to the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
 | Method | Models used | Test Brier ↓ | Excess over Oracle |

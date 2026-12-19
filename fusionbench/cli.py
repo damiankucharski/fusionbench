@@ -229,9 +229,7 @@ def cmd_sweep(args):
             seed=args.seed,
         )
         save_sweep(df, "fit_n", args.out, title=f"{sc.name}: reliability sweep")
-        print(
-            sweep_table(df[df.label_noise == noises[0]], "fit_n").round(3).to_string()
-        )
+        print(sweep_table(df, "fit_n").round(4).to_string())
     elif args.kind == "optimism":
         sc = SCENARIOS[args.scenario]()
         deltas = args.deltas or [0.0, 0.1, 0.2, 0.4]

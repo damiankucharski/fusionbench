@@ -94,7 +94,7 @@ def test_source_prefixes_keep_stratified_pool_joint_allocation():
 
 def test_source_is_exact_and_legacy_matches_archived_nine_class_rows():
     bank = generate_dataset("high_dim_multiclass", n_per_split=300, seed=9)
-    old = degrade_fit(bank, fit_n=64, seed=3)
+    old = degrade_fit(bank, fit_n=64, seed=3, sampling="legacy_balanced")
     sampled = sample_efficiency_bank(
         bank, fit_n=64, test_n=300, seed=3, sampling="legacy_balanced"
     )
@@ -104,7 +104,10 @@ def test_source_is_exact_and_legacy_matches_archived_nine_class_rows():
     np.testing.assert_array_equal(sampled.fit_y, old.fit_y)
     np.testing.assert_array_equal(sampled.test_preds, old.test_preds)
     source = sample_efficiency_bank(bank, fit_n=64, test_n=300, seed=3)
+    default_degraded = degrade_fit(bank, fit_n=64, seed=3)
     assert len(source.fit_y) == 64
+    np.testing.assert_array_equal(default_degraded.fit_preds, source.fit_preds)
+    np.testing.assert_array_equal(default_degraded.fit_y, source.fit_y)
     np.testing.assert_array_equal(source.test_preds, old.test_preds)
 
 

@@ -121,6 +121,9 @@ class NoisyFitLabels(Scenario):
         y_obs = np.where(flipped, 1 - y_clean, y_clean).astype(np.int64)
         return scores, y_obs, {"split": split, "y_clean": y_clean, "flipped": flipped}
 
+    def oracle_n_models(self) -> int:
+        return self.n_good
+
     def bayes_oracle(self, preds: np.ndarray, latent: dict) -> np.ndarray:
         split = latent.get("split", "fit")
         if split not in ("fit", "test"):

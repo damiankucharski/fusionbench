@@ -95,6 +95,9 @@ class DeadWeight(Scenario):
         good = preds[:, : self.n_good, :]
         return cal.binary_independent_oracle(good)
 
+    def oracle_n_models(self) -> int:
+        return self.n_good
+
 
 class Needle(DeadWeight):
     """Needle-in-a-haystack: a few informative models among many noise models.

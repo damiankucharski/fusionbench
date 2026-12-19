@@ -19,7 +19,7 @@ from fusionbench.methods.averaging import (
 )
 from fusionbench.methods.base import Method
 from fusionbench.methods.nsga3 import NSGA3
-from fusionbench.methods.okapi import OKAPIMethod
+from fusionbench.methods.okapi import OKAPIMethod, OkapiIslandsMethod
 from fusionbench.methods.operators import OpClose, OpFar, OpMax, OpMin
 from fusionbench.methods.stacking import StackingGBDT, StackingLogit, StackingLR
 from fusionbench.methods.tpot import TPOTMethod
@@ -41,6 +41,7 @@ FACTORIES: dict[str, Callable[[], Method]] = {
     "nsga3": NSGA3,
     "tpot": TPOTMethod,
     "okapi": OKAPIMethod,
+    "okapi_islands": OkapiIslandsMethod,
 }
 
 DEFAULT_METHODS = ("simple_average", "top_n", "stacking_lr")

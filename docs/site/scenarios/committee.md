@@ -9,7 +9,7 @@
 
 <p class="fb-lead" markdown="1">Conditionally independent calibrated classifiers where summing log-odds outperforms averaging probabilities.</p>
 
-Serves as the clean stationary baseline of the benchmark. Every base model is marginally calibrated and observes conditionally independent Gaussian evidence about a balanced binary label. Although simple probability averaging matches the Bayes decision boundary in the two-model balanced case ($K = 2$) and often achieves similar accuracy for larger committees, it does not in general share the Bayes decision boundary for $K \ge 3$ and systematically underestimates joint certainty when models agree, losing proper scoring performance (Brier and log-loss) relative to aggregating log-odds.
+Serves as the clean stationary baseline of the benchmark, isolating the gap between decision accuracy and probability calibration. Every base model is marginally calibrated and observes conditionally independent Gaussian evidence about a balanced binary label. At seed 1729 across 1,024 test rows, simple probability averaging and the Bayes posterior both classify 1,002 instances correctly and disagree on only 4 decisions, yet their Brier losses are 0.2402 and 0.0318. Averaging systematically underestimates joint certainty when models agree, losing proper scoring performance relative to aggregating log odds. At the two model boundary (`k = 2`), balanced averaging and the Bayes posterior match exactly; divergence emerges for `k >= 3`.
 
 ## Generative Model & Bayes Oracle
 
@@ -36,7 +36,7 @@ $$
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/committee.png" alt="Independent Committee diagnostic figure">
-  <figcaption markdown="1">**Left:** On true positives, probability averaging compresses confidence away from 1.0 whereas log-odds summation commits sharply. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `k` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** On true positives, probability averaging compresses confidence away from 1.0 whereas log-odds summation commits sharply. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Nested paired pools over `k` keep labels and shared provider columns fixed across every prefix size, isolating pool scaling relative to the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
 | Method | Models used | Test Brier ↓ | Excess over Oracle |
@@ -51,7 +51,7 @@ $$
 
 ## Controlled Interventions
 
-Sweep `k` from 2 to 20 to observe how probability averaging progressively underestimates joint certainty compared with log-odds summation, even when both rules achieve nearly identical classification accuracy.
+Sweep `k` from 2 to 20 to compare decision accuracy against confidence quality: averaging matches Bayes exactly at `k = 2` and diverges progressively for `k >= 3` as joint certainty grows.
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset

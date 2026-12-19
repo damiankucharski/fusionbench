@@ -13,7 +13,7 @@ Stresses pool selection in wide candidate sets and exposes selection overfitting
 
 ## Generative Model & Bayes Oracle
 
-Identical generative law to `deadweight`, scaled to a wide pool with $K_{\text{good}} = 3$ calibrated detectors ($\text{accuracy} = 0.80$) and $K_{\text{bad}} = 97$ noise models independent of $Y$, where $p_m = \sigma(\varepsilon_m)$ with $\varepsilon_m \sim \mathcal{N}(0, 0.3^2)$.
+Identical generative law to `deadweight`, scaled to a wide pool with $K_{\text{good}} = 3$ calibrated detectors ($\text{accuracy} = 0.80$) and $K_{\text{bad}} = 97$ noise models independent of $Y$, where $p_m = \operatorname{clip}(0.5 + 0.05\, Z_m, 10^{-6}, 1 - 10^{-6})$ with $Z_m \sim \mathcal{N}(0, 1)$.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
@@ -32,7 +32,7 @@ $$
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/needle.png" alt="Needle in a Haystack diagnostic figure">
-  <figcaption markdown="1">**Left:** Each point is one base model (fit vs. test Brier loss); informative models separate cleanly from the noise cloud. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `n_bad` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** Each point is one base model (fit vs. test Brier loss); informative models separate cleanly from the noise cloud. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Nested paired pools over `n_bad` keep labels and shared provider columns fixed across every prefix size, isolating pool scaling relative to the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
 | Method | Models used | Test Brier ↓ | Excess over Oracle |
@@ -43,7 +43,7 @@ $$
 | Caruana (Brier) | `3 / 100` | `0.1992` | `+0.0905` |
 | Stacking LR | `100 / 100` | `0.1669` | `+0.0582` |
 | Stacking GBDT | `100 / 100` | `0.1299` | `+0.0213` |
-| Bayes oracle | `100 / 100` | `0.1087` | — |
+| Bayes oracle | `3 / 100` | `0.1087` | — |
 
 ## Controlled Interventions
 

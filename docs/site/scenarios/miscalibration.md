@@ -77,6 +77,7 @@ for label, ds in [("Default", default_bank), ("Calibrated control (temperature_r
 | `temperature_range` | `1.0` | **Primary** | Exponent in [0, 1] applied to the evenly spaced logit multipliers on [0.5, 2.5]. Setting 0.0 yields calibrated models. |
 | `k` | `6` | **Primary** | Number of base models in the pool (positive integer). |
 | `accuracy` | `0.78` | Secondary | Target classification accuracy of each base detector on the binary condition it observes. |
+| `oracle_version` | `'v1'` | Secondary | Oracle inversion version. `"v1"` preserves published reference v1 early clipping when `temperature_range=1.0`; `"v2"` inverts temperature before handling detector clipping limits for every `temperature_range`. |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `miscalibration`

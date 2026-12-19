@@ -90,7 +90,7 @@ def test_evaluate_dataset_reports_n_models_used_and_total():
     ]
     df = evaluate_dataset(ds, methods).set_index("method")
     assert (df["n_models_total"] == 100).all()
-    assert df.loc["oracle", "n_models_used"] == 100
+    assert df.loc["oracle", "n_models_used"] == 3
     assert df.loc["best_single", "n_models_used"] == 1
     assert df.loc["top_5", "n_models_used"] == 5
     assert df.loc["top_n", "n_models_used"] == df.loc["top_n", "n_selected"]

@@ -18,15 +18,31 @@ from fusionbench.eval.runner import evaluate_dataset
 from fusionbench.eval.sampling import sample_efficiency_bank
 
 
-def reliability_sweep(scenario, methods, *, fit_ns, noises=(0.0,), n_per_split=50_000,
-                      seed=0) -> pd.DataFrame:
+def reliability_sweep(
+    scenario,
+    methods,
+    *,
+    fit_ns,
+    noises=(0.0,),
+    n_per_split=50_000,
+    seed=0,
+    sampling: str = "source",
+) -> pd.DataFrame:
     ds = scenario.build(n_per_split=n_per_split, seed=seed)
     frames = []
     for fit_n in fit_ns:
         for noise in noises:
-            dd = degrade_fit(ds, fit_n=fit_n, label_noise=noise, seed=seed)
+            dd = degrade_fit(
+                ds,
+                fit_n=fit_n,
+                label_noise=noise,
+                seed=seed,
+                sampling=sampling,
+            )
             df = evaluate_dataset(dd, methods)
-            df["fit_n"] = fit_n
+            df["fit_n"] = len(dd.fit_y)
+            df["requested_fit_n"] = fit_n
+            df["sampling"] = sampling
             df["label_noise"] = noise
             frames.append(df)
     return pd.concat(frames, ignore_index=True)
@@ -120,12 +136,27 @@ def competence_sweep(scenario_cls, methods, *, accuracies, n_per_split=50_000, s
     return pd.concat(frames, ignore_index=True)
 
 
-def sweep_table(df: pd.DataFrame, axis: str) -> pd.DataFrame:
-    """Pivot: rows = axis value, cols = method, values = test primary metric."""
-    comp = df[(df.method != "oracle") & (df.error.fillna("") == "")].copy()
+def sweep_table(df: pd.DataFrame, axis) -> pd.DataFrame:
+    """Pivot: rows = axis value(s), cols = method, values = test primary metric.
+
+    When multiple ``label_noise`` conditions are present and ``axis`` does not
+    already include ``"label_noise"``, noise is kept as an index level so distinct
+    corruption regimes are never silently averaged together.
+    """
+    comp = df[(df.method != "oracle") & (df.error.fillna("").astype(str) == "")].copy()
     primary = comp["primary_metric"].iloc[0]
     comp["test_primary"] = comp[f"test_{primary}"]
-    return comp.pivot_table(index=axis, columns="method", values="test_primary")
+    if isinstance(axis, str):
+        index: str | list[str] = axis
+        if (
+            axis != "label_noise"
+            and "label_noise" in comp.columns
+            and comp["label_noise"].nunique(dropna=False) > 1
+        ):
+            index = ["label_noise", axis]
+    else:
+        index = list(axis)
+    return comp.pivot_table(index=index, columns="method", values="test_primary")
 
 
 def save_sweep(df: pd.DataFrame, axis: str, out_dir, title: str = "") -> None:
@@ -138,19 +169,41 @@ def save_sweep(df: pd.DataFrame, axis: str, out_dir, title: str = "") -> None:
     table.to_csv(out / f"sweep_by_{axis}.csv")
     try:
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
 
-        ax = table.plot(marker="o", figsize=(8, 5))
-        ax.set_xlabel(axis)
-        ax.set_ylabel("test primary metric")
-        ax.set_title(title or f"sweep over {axis}")
-        if axis == "fit_n":
-            ax.set_xscale("log")
-        ax.grid(True, alpha=0.3)
-        ax.legend(fontsize=7, ncol=2)
-        plt.tight_layout()
-        plt.savefig(out / f"sweep_by_{axis}.png", dpi=120)
-        plt.close()
+        if isinstance(table.index, pd.MultiIndex):
+            levels = table.index.get_level_values(0).unique().tolist()
+            fig, axes = plt.subplots(
+                1, len(levels), figsize=(6.2 * len(levels), 4.6), sharey=True
+            )
+            if len(levels) == 1:
+                axes = [axes]
+            for ax, level in zip(axes, levels, strict=True):
+                sub = table.loc[level]
+                sub.plot(marker="o", ax=ax)
+                ax.set_xlabel(axis)
+                ax.set_ylabel("test primary metric")
+                ax.set_title(f"{title or axis} (label_noise={level})")
+                if axis == "fit_n":
+                    ax.set_xscale("log")
+                ax.grid(True, alpha=0.3)
+                ax.legend(fontsize=7, ncol=2)
+            fig.tight_layout()
+            fig.savefig(out / f"sweep_by_{axis}.png", dpi=120)
+            plt.close(fig)
+        else:
+            ax = table.plot(marker="o", figsize=(8, 5))
+            ax.set_xlabel(axis)
+            ax.set_ylabel("test primary metric")
+            ax.set_title(title or f"sweep over {axis}")
+            if axis == "fit_n":
+                ax.set_xscale("log")
+            ax.grid(True, alpha=0.3)
+            ax.legend(fontsize=7, ncol=2)
+            plt.tight_layout()
+            plt.savefig(out / f"sweep_by_{axis}.png", dpi=120)
+            plt.close()
     except Exception:
         pass

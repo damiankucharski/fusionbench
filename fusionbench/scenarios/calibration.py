@@ -35,12 +35,24 @@ class Miscalibration(Scenario):
     expected_winners: ClassVar[list[str]] = ["stacking_logit", "stacking_lr"]
     oracle_description = "per-model recalibration then logit-sum"
 
-    def __init__(self, k: int = 6, accuracy: float = 0.78, temperature_range=1.0, **kw):
+    def __init__(
+        self,
+        k: int = 6,
+        accuracy: float = 0.78,
+        temperature_range=1.0,
+        oracle_version: str = "v1",
+        **kw,
+    ):
         if not 0 <= temperature_range <= 1:
             raise ValueError("temperature_range must lie in [0, 1]")
+        if oracle_version not in ("v1", "v2"):
+            raise ValueError("oracle_version must be 'v1' or 'v2'")
         self.temperature_range = temperature_range
+        self.oracle_version = oracle_version
         if temperature_range != 1:
             kw["temperature_range"] = temperature_range
+        if oracle_version != "v1":
+            kw["oracle_version"] = oracle_version
         super().__init__(k=k, accuracy=accuracy, **kw)
         self.k, self.accuracy = k, accuracy
 
@@ -67,13 +79,14 @@ class Miscalibration(Scenario):
     def bayes_oracle(self, preds, latent):
         ks = latent["ks"]
         p1 = preds[:, :, 1]
-        if self.temperature_range == 1:
-            # The published v1 reference uses its original 1e-6 clipping.
+        if self.oracle_version == "v1" and self.temperature_range == 1:
+            # Preserves the published reference-v1 oracle (early 1e-6 clipping).
             return cal.to_binary_proba(
                 cal.sigmoid((cal.logit(p1) / ks[None, :]).sum(axis=1))
             )
-        # Invert the observed temperature before handling mass at the detector
-        # clipping limits. Clipping the sharpened scores would lose information.
+        # oracle_version="v2" (and temperature_range < 1): invert the observed
+        # temperature before handling mass at the detector clipping limits so
+        # symmetric extreme evidence cancels cleanly.
         raw = expit(logit(p1) / ks[None, :])
         lower = cal.sharpen(np.full(len(ks), 1e-6), ks)
         upper = cal.sharpen(np.full(len(ks), 1 - 1e-6), ks)

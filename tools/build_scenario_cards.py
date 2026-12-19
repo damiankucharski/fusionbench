@@ -13,6 +13,7 @@ from scipy.special import expit, logit
 from sklearn.metrics import precision_recall_curve
 
 from fusionbench import evaluate_dataset, generate_dataset, get_scenario, load_reference_dataset
+from fusionbench.interventions import paired_pool_sizes
 from fusionbench.methods.averaging import CaruanaSelection, SimpleAverage, TopN
 from fusionbench.methods.stacking import StackingGBDT, StackingLR
 from fusionbench.scenarios.gates import _combine
@@ -199,10 +200,12 @@ def run_baselines(bank) -> dict[str, dict[str, float]]:
         },
     }
     if "oracle" in df.index and np.isfinite(df.at["oracle", "test_brier"]):
+        raw_used = df.at["oracle", "n_models_used"] if "n_models_used" in df.columns else None
+        oracle_used = int(raw_used) if raw_used is not None and np.isfinite(raw_used) else total_models
         out["Bayes oracle"] = {
             "fit": float(df.at["oracle", "fit_brier"]),
             "test": float(df.at["oracle", "test_brier"]),
-            "used": total_models,
+            "used": oracle_used,
             "total": total_models,
             "label": "Bayes oracle",
         }
@@ -818,11 +821,10 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         return "Each fit size adds examples to the previous fit sample. “Stacking LR (fit)” shows loss on those examples. Every other curve uses the same 2,048 held-out rows."
 
     if scenario_id == "noisy_fit_labels":
-        # Show fit vs test Brier across methods relative to the fit-oracle floor (memorization boundary)
+        # Show noisy fit vs clean test Brier alongside the empirical fit Bayes reference
         sc_cur = run_baselines(bank)
         fit_oracle = sc_cur["Bayes oracle"]["fit"]
-        ax.axvline(fit_oracle, ls="--", color=C_ALERT, linewidth=1.2, label=f"Fit Bayes floor ({fit_oracle:.2f})")
-        ax.axvspan(0.0, fit_oracle, color=C_ALERT, alpha=0.08, zorder=0)
+        ax.axvline(fit_oracle, ls="--", color=C_ORACLE, linewidth=1.2, label=f"Empirical fit oracle ({fit_oracle:.2f})")
         cmap_m = {
             "Simple average": (C_MEAN, "o"),
             "Top-N (Brier)": (C_TOPN, "^"),
@@ -834,13 +836,12 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         for name, (col, mk) in cmap_m.items():
             fv, tv = sc_cur[name]["fit"], sc_cur[name]["test"]
             ax.scatter([fv], [tv], s=55, color=col, marker=mk, zorder=5, label=name)
-        ax.text(fit_oracle * 0.48, 0.36, "Memorising\nlabel noise", fontsize=7.0, color=C_ALERT, ha="center", va="center", fontweight="bold")
         ax.set_xlim(left=0.10)
         ax.set_ylim(0.0, 0.44)
-        ax.set(xlabel="Noisy fit Brier loss", ylabel="Clean test Brier loss (↓ better)", title="Label noise memorisation vs. test risk")
+        ax.set(xlabel="Noisy fit Brier loss", ylabel="Clean test Brier loss (↓ better)", title="Noisy fit loss vs. clean test risk")
         style_axes(ax)
         ax.legend(loc="lower right", fontsize=6.4, ncol=2)
-        return "Any method scoring left of the fit Bayes floor is memorising corrupted fitting labels; GBDT drops deep into the memorisation zone while sparse selection stays robust."
+        return "Empirical fit oracle loss is a finite sample reference, not a hard memorization boundary: a fixed rule can sit slightly left by chance. Large gaps between low noisy fit loss and elevated clean test loss (such as GBDT) indicate fitting corrupted labels; use clean test risk and expected excess Brier for proper comparison."
 
     # 6. TRANSFER & SHIFT
     if scenario_id in SHIFT_SCENARIOS:
@@ -971,14 +972,35 @@ def plot_panel_c(ax, scenario_id: str, sweep_cfg: dict) -> str:
     }
     has_oracle = False
 
-    for v in values:
-        b = generate_dataset(scenario_id, n_per_split=EVAL_ROWS, seed=SEED, **{param: v})
-        sc = run_baselines(b)
-        for name in ("Simple average", "Top-N (Brier)", "Stacking LR", "Stacking GBDT"):
-            series[name].append(sc[name]["test"])
-        if "Bayes oracle" in sc:
-            has_oracle = True
-            series["Bayes oracle"].append(sc["Bayes oracle"]["test"])
+    paired_axes = {
+        ("committee", "k"),
+        ("multiclass_committee", "k"),
+        ("deadweight", "n_bad"),
+        ("needle", "n_bad"),
+    }
+    is_paired = (scenario_id, param) in paired_axes
+    xs: list[int | float] = []
+    if is_paired:
+        banks = paired_pool_sizes(scenario_id, values, n_per_split=EVAL_ROWS, seed=SEED)
+        for v in values:
+            b = banks[v]
+            xs.append(b.meta["interventions"][0]["size"])
+            sc = run_baselines(b)
+            for name in ("Simple average", "Top-N (Brier)", "Stacking LR", "Stacking GBDT"):
+                series[name].append(sc[name]["test"])
+            if "Bayes oracle" in sc:
+                has_oracle = True
+                series["Bayes oracle"].append(sc["Bayes oracle"]["test"])
+    else:
+        for v in values:
+            b = generate_dataset(scenario_id, n_per_split=EVAL_ROWS, seed=SEED, **{param: v})
+            xs.append(v)
+            sc = run_baselines(b)
+            for name in ("Simple average", "Top-N (Brier)", "Stacking LR", "Stacking GBDT"):
+                series[name].append(sc[name]["test"])
+            if "Bayes oracle" in sc:
+                has_oracle = True
+                series["Bayes oracle"].append(sc["Bayes oracle"]["test"])
 
     styles = [
         ("Simple average", C_MEAN, "o-"),
@@ -990,11 +1012,13 @@ def plot_panel_c(ax, scenario_id: str, sweep_cfg: dict) -> str:
         styles.append(("Bayes oracle", C_ORACLE, "d:"))
 
     for name, col, fmt in styles:
-        ax.plot(values, series[name], fmt, color=col, linewidth=1.6, markersize=4.2, label=name)
+        ax.plot(xs, series[name], fmt, color=col, linewidth=1.6, markersize=4.2, label=name)
 
     ax.set(xlabel=sweep_cfg["xlabel"], ylabel="Test Brier loss (↓ better)", title=f"Intervention sweep ({param})")
     style_axes(ax)
     ax.legend(loc="best", fontsize=7)
+    if is_paired:
+        return f"Nested paired pools over `{param}` keep labels and shared provider columns fixed across every prefix size, isolating pool scaling relative to the Bayes oracle."
     if has_oracle:
         return f"Sweeping `{param}` shows how each reference baseline tracks or diverges from the Bayes oracle."
     return f"Sweeping `{param}` shows how the reference baselines respond across controlled parameter values."

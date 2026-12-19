@@ -9,7 +9,7 @@
 
 <p class="fb-lead" markdown="1">Four informative binary models mixed with twelve distractors under 20% fitting label corruption and clean test evaluation.</p>
 
-Isolates robustness to noisy annotations on the fitting split (such as imperfect validation masks in remote sensing or medical segmentation). Four calibrated models observe the true binary label while twelve noise models emit uninformative predictions; 20% of observed labels on the fitting split are flipped symmetrically while test labels remain clean. High capacity combiners (such as boosted trees) push fitting Brier loss below the irreducible Bayes noise floor by memorising corrupted rows through the twelve distractors, whereas parsimonious selection rules stay anchored to the four informative members.
+Isolates robustness to noisy annotations on the fitting split (such as imperfect validation masks in remote sensing or medical segmentation). Four calibrated models observe the true binary label while twelve noise models emit uninformative predictions; 20% of observed labels on the fitting split are flipped symmetrically while test labels remain clean. High capacity combiners (such as boosted trees) memorize corrupted fitting rows through the twelve distractors, creating large gaps between low noisy fit loss and elevated clean test loss, whereas parsimonious selection rules stay anchored to the four informative members.
 
 ## Generative Model & Bayes Oracle
 
@@ -32,7 +32,7 @@ $$
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/noisy_fit_labels.png" alt="Noisy Fitting Labels diagnostic figure">
-  <figcaption markdown="1">**Left:** Any method scoring left of the fit Bayes floor is memorising corrupted fitting labels; GBDT drops deep into the memorisation zone while sparse selection stays robust. **Middle:** Hollow circles show fit Brier and filled circles show test Brier for each baseline and the split Bayes oracle, exposing reversal between training and test. **Right:** Sweeping `fit_label_noise` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** Empirical fit oracle loss is a finite sample reference, not a hard memorization boundary: a fixed rule can sit slightly left by chance. Large gaps between low noisy fit loss and elevated clean test loss (such as GBDT) indicate fitting corrupted labels; use clean test risk and expected excess Brier for proper comparison. **Middle:** Hollow circles show fit Brier and filled circles show test Brier for each baseline and the split Bayes oracle, exposing reversal between training and test. **Right:** Sweeping `fit_label_noise` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
 | Method | Models used | Fit Brier ↓ | Test Brier ↓ | Shift Δ (Test − Fit) |
@@ -43,11 +43,11 @@ $$
 | Caruana (Brier) | `5 / 16` | `0.3633` | `0.1929` | `-0.1704` |
 | Stacking LR | `16 / 16` | `0.3540` | `0.1773` | `-0.1767` |
 | Stacking GBDT | `16 / 16` | `0.2669` | `0.1857` | `-0.0812` |
-| Bayes oracle | `16 / 16` | `0.3497` | `0.0641` | `-0.2856` |
+| Bayes oracle | `4 / 16` | `0.3497` | `0.0641` | `-0.2856` |
 
 ## Controlled Interventions
 
-Set `fit_label_noise=0.0` as the clean fitting control, then increase `fit_label_noise` toward `0.35` to expose which meta-learners drop below the fit Bayes floor through memorisation.
+Set `fit_label_noise=0.0` as the clean fitting control, then increase `fit_label_noise` toward `0.35` to compare noisy fit loss against clean test risk and expected excess Brier. Finite sample variation can place a fixed rule slightly below the empirical fit oracle, so judge memorization using held out clean risk and known flips rather than the empirical fit gap alone.
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset

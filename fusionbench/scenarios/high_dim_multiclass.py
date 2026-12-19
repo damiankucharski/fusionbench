@@ -126,6 +126,9 @@ class HighDimMulticlass(Scenario):
             probs = p_good
         return probs, y, {"z_good": z_good}
 
+    def oracle_n_models(self) -> int:
+        return self.n_good
+
     def bayes_oracle(self, preds: np.ndarray, latent: dict) -> np.ndarray:
         good = np.maximum(
             np.asarray(preds[:, : self.n_good, :], dtype=float), np.finfo(float).tiny

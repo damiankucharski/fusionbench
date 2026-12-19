@@ -6,7 +6,12 @@ import numpy as np
 import pandas as pd
 
 from fusionbench.eval.cost import Timer
-from fusionbench.eval.metrics import HIGHER_BETTER, METRIC_NAMES, score
+from fusionbench.eval.metrics import (
+    HIGHER_BETTER,
+    METRIC_NAMES,
+    expected_excess_brier,
+    score,
+)
 from fusionbench.methods.averaging import CaruanaSelection, TopN
 from fusionbench.methods.registry import FACTORIES, default_methods
 from fusionbench.types import Dataset
@@ -49,7 +54,8 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
                 0.0,
                 0.0,
                 oracle_test,
-                n_models_used=ds.n_models,
+                n_models_used=ds.meta.get("oracle_n_models", ds.n_models),
+                excess_brier=0.0,
             )
         )
 
@@ -93,6 +99,11 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
                 }
             )
             continue
+        excess = (
+            expected_excess_brier(test_pred, ds.test_oracle)
+            if ds.test_oracle is not None
+            else np.nan
+        )
         rows.append(
             _row(
                 ds,
@@ -104,6 +115,7 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
                 pt.elapsed,
                 oracle_test,
                 n_models_used=method.n_models_used,
+                excess_brier=excess,
             )
         )
         if isinstance(method, (TopN, CaruanaSelection)):
@@ -130,6 +142,7 @@ def _row(
     oracle_test,
     *,
     n_models_used=None,
+    excess_brier: float = np.nan,
 ):
     row = {
         "scenario": ds.name,
@@ -141,6 +154,7 @@ def _row(
         "n_models_total": ds.n_models,
         "fit_time_s": fit_t,
         "predict_time_s": pred_t,
+        "test_expected_excess_brier": excess_brier,
         "error": "",
     }
     for m in METRIC_NAMES:

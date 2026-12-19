@@ -78,7 +78,7 @@ print(summary)
 weights = scenario_weights(groups="context_routing")
 per_scenario = (
     rows.loc[rows["method"] == "stacking_lr"]
-    .groupby("scenario")["test_brier"]
+    .groupby("scenario_id")["test_brier"]
     .mean()
     .to_dict()
 )

@@ -43,7 +43,7 @@ $$
 | Caruana (Brier) | `8 / 16` | `0.1589` | `+0.0198` |
 | Stacking LR | `16 / 16` | `0.1944` | `+0.0552` |
 | Stacking GBDT | `16 / 16` | `0.1595` | `+0.0204` |
-| Bayes oracle | `16 / 16` | `0.1391` | — |
+| Bayes oracle | `8 / 16` | `0.1391` | — |
 
 ## Controlled Interventions
 

@@ -287,3 +287,145 @@ class OKAPIMethod(Method):
         except Exception:
             pass
         return getattr(self, "n_providers_", None)
+
+
+class OkapiIslandsMethod(Method):
+    """Explicit OKAPI 2.1 heterogeneous island adapter (Brier + DOF Pareto + 1-SE).
+
+    Kept separate from :class:`OKAPIMethod` (``"okapi"``) so historical single
+    population comparisons remain reproducible while OKAPI 2.1 island runs carry
+    their own method identifier, explicit objective, evaluation count, and selector.
+    """
+
+    name = "okapi_islands"
+
+    def __init__(
+        self,
+        *,
+        population_size: int = 12,
+        population_multiplier: int = 2,
+        tournament_size: int = 3,
+        max_nodes: int | None = 25,
+        max_depth: int | None = None,
+        iterations: int = 40,
+        max_evaluations: int | None = 2400,
+        migration_interval: int = 10,
+        migration_count: int = 1,
+        memetic_trials: int = 0,
+        complexity_mode: str = "dof",
+        se_factor: float = 1.0,
+        n_seeds_per_island: int = 10,
+        seed: int = 0,
+    ):
+        self.population_size = population_size
+        self.population_multiplier = population_multiplier
+        self.tournament_size = tournament_size
+        self.max_nodes = max_nodes
+        self.max_depth = max_depth
+        self.iterations = iterations
+        self.max_evaluations = max_evaluations
+        self.migration_interval = migration_interval
+        self.migration_count = migration_count
+        self.memetic_trials = memetic_trials
+        self.complexity_mode = complexity_mode
+        self.se_factor = se_factor
+        self.n_seeds_per_island = n_seeds_per_island
+        self.seed = seed
+
+    @classmethod
+    def available(cls) -> bool:
+        try:
+            from okapi import HeterogeneousIslandOkapi  # noqa: F401
+            return True
+        except ImportError:
+            return False
+
+    def fit(self, fit_preds, fit_y, *, task, n_classes):
+        import okapi
+        from okapi import HeterogeneousIslandOkapi
+        from okapi.functions import scale_vector_to_sum_1
+        from okapi.pareto import maximize
+        from okapi.selection import row_brier_loss
+
+        super().fit(fit_preds, fit_y, task=task, n_classes=n_classes)
+        self.n_providers_ = int(fit_preds.shape[1])
+        data = np.asarray(fit_preds, dtype=np.float64)
+        if n_classes == 2:
+            data = data[:, :, 1:2]
+        y = np.asarray(fit_y, dtype=np.int64).ravel()
+
+        def _fitness(pred, gt):
+            return 1.0 - 0.5 * float(np.mean(row_brier_loss(pred, gt)))
+
+        with tempfile.TemporaryDirectory(prefix="okapi_islands_") as temp:
+            directory = Path(temp)
+            paths = []
+            for i in range(self.n_providers_):
+                p = directory / f"model_{i:03}.npy"
+                np.save(p, data[:, i])
+                paths.append(p)
+            gt_path = directory / "gt.npy"
+            np.save(gt_path, y)
+            pf = None if n_classes == 2 else scale_vector_to_sum_1
+            engine = HeterogeneousIslandOkapi(
+                paths,
+                gt_path,
+                population_size=self.population_size,
+                population_multiplier=self.population_multiplier,
+                tournament_size=self.tournament_size,
+                objective_functions=(_fitness,),
+                objectives=(maximize,),
+                backend="numpy",
+                postprocessing_function=pf,
+                max_depth=self.max_depth,
+                max_nodes=self.max_nodes,
+                migration_interval=self.migration_interval,
+                migration_count=self.migration_count,
+                memetic_trials=self.memetic_trials,
+                complexity_mode=self.complexity_mode,
+                n_seeds_per_island=self.n_seeds_per_island,
+                seed=self.seed,
+            )
+            engine.train(self.iterations, max_evaluations=self.max_evaluations)
+            best_tree, diag = engine.select_pareto_tree(
+                se_factor=self.se_factor, complexity_mode=self.complexity_mode
+            )
+        self.best_tree = best_tree
+        self.selection_diagnostics_ = diag
+        self.actual_evals_ = int(engine.total_evaluations)
+        self.evals_per_island_ = list(engine.evaluations_per_island)
+        self.best_nodes = int(best_tree.nodes_count)
+        self.variant_metadata_ = {
+            "okapi_version": getattr(okapi, "__version__", "unknown"),
+            "engine_class": "HeterogeneousIslandOkapi",
+            "objective": "brier_fitness",
+            "selector": "pareto_1se",
+            "complexity_mode": self.complexity_mode,
+            "se_factor": float(self.se_factor),
+            "optimizer_seed": int(self.seed),
+            "actual_evals": self.actual_evals_,
+            "evals_per_island": self.evals_per_island_,
+        }
+        return self
+
+    def predict(self, preds):
+        if preds.shape[1:] != (self.n_providers_, self.n_classes):
+            raise ValueError("Prediction provider and class axes must match fitting")
+        data = np.asarray(preds, dtype=np.float64)
+        if self.n_classes == 2:
+            data = data[:, :, 1:2]
+        providers = {f"model_{i:03}.npy": data[:, i] for i in range(self.n_providers_)}
+        out = self.best_tree.do_pred_on_another_tensors(current_tensors=providers)
+        arr = np.asarray(out, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr[:, None]
+        if self.n_classes == 2:
+            pos = np.clip(arr[:, 0], 0.0, 1.0)
+            return np.stack([1.0 - pos, pos], axis=1)
+        return normalize_proba(arr)
+
+    @property
+    def n_models_used(self) -> int | None:
+        if not hasattr(self, "best_tree"):
+            return None
+        return len({node.id for node in self.best_tree.nodes.get("value_nodes", [])})

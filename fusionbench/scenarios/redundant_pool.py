@@ -84,6 +84,9 @@ class RedundantPool(Scenario):
             scores[:, column] = to_binary_proba(posterior)
         return scores, y, {}
 
+    def oracle_n_models(self) -> int:
+        return 1
+
     def bayes_oracle(self, preds, latent):
         column = (
             self.candidate_indices[0] if self.positive_control else self.anchor_index

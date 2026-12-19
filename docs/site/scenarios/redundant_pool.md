@@ -51,7 +51,7 @@ its own likelihood ratio, so the oracle equals that candidate's prediction $P_{j
 | Caruana (Brier) | `3 / 16` | `0.3984` | `+0.0009` |
 | Stacking LR | `16 / 16` | `0.4040` | `+0.0065` |
 | Stacking GBDT | `16 / 16` | `0.3965` | `-0.0010` |
-| Bayes oracle | `16 / 16` | `0.3976` | — |
+| Bayes oracle | `1 / 16` | `0.3976` | — |
 
 ## Controlled Interventions
 
