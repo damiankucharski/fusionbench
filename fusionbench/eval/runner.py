@@ -143,7 +143,9 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
             rows[-1].update(n_selected=method.n_selected_, fit_metric=method.metric_)
         variant_meta = getattr(method, "variant_metadata_", None)
         if isinstance(variant_meta, dict):
-            rows[-1].update(variant_meta)
+            # Reserve runner-computed metrics, costs, and identifiers.
+            for key, value in variant_meta.items():
+                rows[-1].setdefault(key, value)
 
     if not rows:
         raise ValueError(

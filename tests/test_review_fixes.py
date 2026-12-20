@@ -378,3 +378,39 @@ def test_round2_okapi_islands_isolated_from_global_state_and_records_metadata(tm
     assert row["selector"] == "pareto_1se"
     assert int(row["optimizer_seed"]) == 0
     assert int(row["actual_evals"]) <= 120
+
+
+def test_round3_runner_protects_metrics_and_degrade_validates_sampling():
+    from fusionbench.methods.averaging import SimpleAverage
+
+    bank = generate_dataset("committee", n_per_split=128, seed=11, k=4)
+    clean_avg = SimpleAverage()
+    spoof_avg = SimpleAverage()
+    spoof_avg.variant_metadata_ = {
+        "test_brier": 0.0,
+        "n_models_used": 95,
+        "custom_tag": "kept",
+    }
+    r_clean = evaluate_dataset(bank, [clean_avg]).set_index("method").loc[clean_avg.name]
+    r_spoof = evaluate_dataset(bank, [spoof_avg]).set_index("method").loc[spoof_avg.name]
+    assert r_spoof["test_brier"] == pytest.approx(r_clean["test_brier"], abs=0.0)
+    assert int(r_spoof["n_models_used"]) == int(r_clean["n_models_used"])
+    assert r_spoof["custom_tag"] == "kept"
+
+    with pytest.raises(ValueError, match="Unknown sampling policy"):
+        degrade_fit(bank, fit_n=129, sampling="bogus", seed=0)
+
+
+def test_round3_okapi_raw_fit_rejects_fractional_labels():
+    pytest.importorskip("okapi")
+    from fusionbench.methods.okapi import OKAPIMethod
+
+    y = np.array([0.0, 0.5, 1.0, 1.0])
+    p = np.array([0.1, 0.2, 0.8, 0.9])
+    x = np.repeat(np.column_stack([1.0 - p, p])[:, None, :], 3, axis=1)
+    for model in (
+        OKAPIMethod(n_restarts=1, generations=1, n_seeds=3),
+        OkapiIslandsMethod(iterations=1, max_evaluations=30),
+    ):
+        with pytest.raises(ValueError, match="integer class indices"):
+            model.fit(x, y, task="binary", n_classes=2)

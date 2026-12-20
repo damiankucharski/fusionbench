@@ -14,6 +14,7 @@ from numbers import Integral
 import pandas as pd
 
 from fusionbench.eval.degrade import add_optimism, degrade_fit
+from fusionbench.eval.report import _ok_mask
 from fusionbench.eval.runner import evaluate_dataset
 from fusionbench.eval.sampling import sample_efficiency_bank
 
@@ -143,19 +144,16 @@ def sweep_table(df: pd.DataFrame, axis) -> pd.DataFrame:
     already include ``"label_noise"``, noise is kept as an index level so distinct
     corruption regimes are never silently averaged together.
     """
-    comp = df[(df.method != "oracle") & (df.error.fillna("").astype(str) == "")].copy()
+    comp = df[(df.method != "oracle") & _ok_mask(df)].copy()
     primary = comp["primary_metric"].iloc[0]
     comp["test_primary"] = comp[f"test_{primary}"]
-    if isinstance(axis, str):
-        index: str | list[str] = axis
-        if (
-            axis != "label_noise"
-            and "label_noise" in comp.columns
-            and comp["label_noise"].nunique(dropna=False) > 1
-        ):
-            index = ["label_noise", axis]
-    else:
-        index = list(axis)
+    index = [axis] if isinstance(axis, str) else list(axis)
+    if (
+        "label_noise" not in index
+        and "label_noise" in comp.columns
+        and comp["label_noise"].nunique(dropna=False) > 1
+    ):
+        index.insert(0, "label_noise")
     return comp.pivot_table(index=index, columns="method", values="test_primary")
 
 

@@ -23,6 +23,24 @@ def _identity(x):
     return x
 
 
+def _validate_fit_labels(fit_y, n_classes: int) -> np.ndarray:
+    arr = np.asarray(fit_y)
+    if arr.size == 0 or arr.ndim > 2 or (arr.ndim == 2 and arr.shape[1] != 1):
+        raise ValueError(f"Expected nonempty 1D or (N, 1) class labels, got shape {arr.shape}")
+    flat = arr.ravel()
+    if flat.dtype.kind == "b":
+        flat = flat.astype(np.int64)
+    elif flat.dtype.kind == "f":
+        if not np.all(np.isfinite(flat)) or not np.all(np.equal(flat, np.floor(flat))):
+            raise ValueError("Classification labels must be finite integer class indices")
+    elif flat.dtype.kind not in "iu":
+        raise ValueError(f"Classification labels must be numeric integer class indices, got dtype {flat.dtype}")
+    y = flat.astype(np.int64)
+    if np.any((y < 0) | (y >= n_classes)):
+        raise ValueError(f"Labels must lie in [0, {n_classes - 1}], got min={int(y.min())}, max={int(y.max())}")
+    return y
+
+
 def _resolve_okapi_version(okapi_mod) -> str:
     mod_ver = getattr(okapi_mod, "__version__", None)
     if mod_ver:
@@ -176,6 +194,7 @@ class OKAPIMethod(Method):
 
     def fit(self, fit_preds, fit_y, *, task, n_classes):
         super().fit(fit_preds, fit_y, task=task, n_classes=n_classes)
+        y = _validate_fit_labels(fit_y, n_classes)
         self.n_providers_ = fit_preds.shape[1]
         data = self._to_okapi(np.asarray(fit_preds, dtype=np.float64))
         with (
@@ -210,10 +229,11 @@ class OKAPIMethod(Method):
             for i in range(self.n_providers_):
                 np.save(fit_dir / f"m{i}.npy", data[:, i])
             gt_path = directory / "gt.npy"
-            np.save(gt_path, np.asarray(fit_y, dtype=np.int64).ravel())
+            np.save(gt_path, y)
             return self._fit_tree(fit_dir, gt_path)
 
     def _fit_tree(self, fit_dir, gt_path):
+        from okapi.functions import scale_vector_to_sum_1
         from okapi.okapi import Okapi
         from okapi.operators import (
             CLOSE_THRESHOLD,
@@ -256,7 +276,10 @@ class OKAPIMethod(Method):
                 allowed_ops=ops,
                 backend=None,
                 seed=self.seed + r,
-                postprocessing_function=None,
+                # OKAPI 2.1 treats an explicit None as identity even in a multiclass context.
+                postprocessing_function=(
+                    scale_vector_to_sum_1 if self.n_classes > 2 else None
+                ),
                 **caps,
             )
             self._seed_population(okapi, np.random.default_rng(self.seed + r))
@@ -387,11 +410,16 @@ class OkapiIslandsMethod(Method):
         from okapi.selection import row_brier_loss
 
         super().fit(fit_preds, fit_y, task=task, n_classes=n_classes)
+        if not hasattr(HeterogeneousIslandOkapi, "evaluations_per_island"):
+            raise RuntimeError(
+                "okapi_islands requires OKAPI >= 2.1.0 with evaluations_per_island "
+                "(including PR #35 on OKAPI)."
+            )
         self.n_providers_ = int(fit_preds.shape[1])
         data = np.asarray(fit_preds, dtype=np.float64)
         if n_classes == 2:
             data = data[:, :, 1:2]
-        y = np.asarray(fit_y, dtype=np.int64).ravel()
+        y = _validate_fit_labels(fit_y, n_classes)
 
         passthrough = getattr(state, "_passthrough", _identity)
         pf = passthrough if n_classes == 2 else scale_vector_to_sum_1

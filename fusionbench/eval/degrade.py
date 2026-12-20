@@ -61,6 +61,8 @@ def degrade_fit(
     """
     from fusionbench.eval.sampling import sample_efficiency_bank
 
+    if sampling not in ("source", "legacy_balanced"):
+        raise ValueError(f"Unknown sampling policy: {sampling!r}")
     if isinstance(seed, (bool, np.bool_)) or not isinstance(seed, Integral) or seed < 0:
         raise ValueError("seed must be a nonnegative integer")
     if not (0.0 <= label_noise <= 1.0) or not np.isfinite(label_noise):

@@ -5,6 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from fusionbench.eval.report import _ok_mask
+
 
 def _spearman(a: np.ndarray, b: np.ndarray) -> float:
     if len(a) < 2:
@@ -27,7 +29,7 @@ def _primary_cols(group: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, bool]:
 def reliability_summary(df: pd.DataFrame) -> pd.DataFrame:
     """Per-scenario reliability diagnostics over the competing methods."""
     rows = []
-    valid = df[(df["method"] != "oracle") & (df["error"] == "")]
+    valid = df[(df["method"] != "oracle") & _ok_mask(df)]
     for scenario, group in valid.groupby("scenario", sort=False):
         fit, test, higher_better = _primary_cols(group)
         methods = group["method"].to_numpy()
