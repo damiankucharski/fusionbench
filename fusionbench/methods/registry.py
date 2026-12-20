@@ -69,7 +69,7 @@ def comparison_names(names: list[str] | None) -> list[str] | None:
     if names is None:
         return None
     result = list(dict.fromkeys(names))
-    if "okapi" in result:
+    if "okapi" in result or "okapi_islands" in result:
         for reference in DEFAULT_METHODS:
             if reference not in result:
                 result.append(reference)

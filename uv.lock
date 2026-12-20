@@ -785,7 +785,7 @@ provides-extras = ["dev", "docs", "nsga", "tpot"]
 
 [package.metadata.requires-dev]
 okapi = [
-    { name = "okapi", git = "https://github.com/damiankucharski/OKAPI?rev=9871dac460eb295a9935fd1d28acf2ea54bf7f73" },
+    { name = "okapi", git = "https://github.com/damiankucharski/OKAPI?rev=dev" },
     { name = "torch", specifier = ">=2.2" },
 ]
 
@@ -1740,7 +1740,7 @@ wheels = [
 [[package]]
 name = "okapi"
 version = "0.1.0"
-source = { git = "https://github.com/damiankucharski/OKAPI?rev=9871dac460eb295a9935fd1d28acf2ea54bf7f73#9871dac460eb295a9935fd1d28acf2ea54bf7f73" }
+source = { git = "https://github.com/damiankucharski/OKAPI?rev=dev#469ca62bc71e5c1dcedf85e43e83619329961cf7" }
 dependencies = [
     { name = "graphviz" },
     { name = "loguru" },

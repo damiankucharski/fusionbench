@@ -78,6 +78,12 @@ def test_okapi_comparison_keeps_all_three_baselines():
         "simple_average",
         "stacking_lr",
     ]
+    assert comparison_names(["okapi_islands"]) == [
+        "okapi_islands",
+        "simple_average",
+        "top_n",
+        "stacking_lr",
+    ]
     assert comparison_names(["simple_average"]) == ["simple_average"]
     assert comparison_names(None) is None
     assert [m.name for m in default_methods()] == [

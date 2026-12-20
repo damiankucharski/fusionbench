@@ -174,11 +174,15 @@ original behavior of omitting the fit oracle after class-balanced selection.
 
 ## Optional OKAPI Integration
 
-To benchmark the genetic programming fusion engine **OKAPI** alongside the built-in references on identical splits, install the optional dependency group (`uv sync --group okapi`) or install OKAPI directly alongside PyTorch:
+To benchmark the genetic programming fusion engine **OKAPI 2.1** alongside the built-in references on identical splits, install the optional dependency group (`uv sync --group okapi`) or install directly from the `dev` branch (NumPy core only, or add `torch>=2.2` for PyTorch metrics):
 
 ```bash
-python -m pip install . 'torch>=2.2' \
-  'okapi @ git+https://github.com/damiankucharski/OKAPI@9871dac460eb295a9935fd1d28acf2ea54bf7f73'
+python -m pip install . 'okapi @ git+https://github.com/damiankucharski/OKAPI@dev'
 ```
 
-Requesting `--methods okapi` in `fusionbench run` evaluates OKAPI on the exact same draws as `simple_average`, `top_n`, and `stacking_lr`. Always record OKAPI's search budget, objective function, tree size caps, and evolutionary seed alongside the dataset seeds.
+Two adapters are registered so historical and 2.1 island runs remain distinguishable:
+
+- `--methods okapi`: classic single population `Okapi` baseline (`max_fit` selector).
+- `--methods okapi_islands`: OKAPI 2.1 `HeterogeneousIslandOkapi` preset with Brier training, DOF Pareto archive, and paired 1-SE selection.
+
+Requesting either `--methods okapi` or `--methods okapi_islands` in `fusionbench run` automatically includes `simple_average`, `top_n`, and `stacking_lr` on the same draws. Evaluation tables automatically record `okapi_version`, `engine_class`, `objective`, `selector`, `optimizer_seed`, `actual_evals`, and (for islands) `evals_per_island` alongside the dataset seeds.

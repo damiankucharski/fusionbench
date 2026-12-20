@@ -6,8 +6,10 @@ tree directly on a query bank with the same provider and class order.
 
 from __future__ import annotations
 
+import json
 import tempfile
 from contextlib import ExitStack, contextmanager
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from threading import RLock
 
@@ -19,6 +21,16 @@ from fusionbench.methods.base import Method
 
 def _identity(x):
     return x
+
+
+def _resolve_okapi_version(okapi_mod) -> str:
+    mod_ver = getattr(okapi_mod, "__version__", None)
+    if mod_ver:
+        return str(mod_ver)
+    try:
+        return version("okapi")
+    except PackageNotFoundError:
+        return "unknown"
 
 
 _okapi_lock = RLock()
@@ -179,6 +191,18 @@ class OKAPIMethod(Method):
                     ValueNode(None, data[:, 0], "m0.npy")
                 )
                 self.best_nodes = self.best_tree.nodes_count
+                self.actual_evals_ = 0
+                import okapi as okapi_mod
+
+                self.variant_metadata_ = {
+                    "okapi_version": _resolve_okapi_version(okapi_mod),
+                    "engine_class": "Okapi",
+                    "objective": self.fitness,
+                    "selector": "max_fit",
+                    "optimizer_seed": int(self.seed),
+                    "actual_evals": 0,
+                    "best_nodes": int(self.best_nodes),
+                }
                 return self
             directory = Path(temp)
             fit_dir = directory / "fit"
@@ -212,6 +236,7 @@ class OKAPIMethod(Method):
         ops = (MEAN, MIN, MAX, WEIGHTED_MEAN, FAR_THRESHOLD, CLOSE_THRESHOLD)
 
         best_tree, best_fit = None, -np.inf
+        total_evals = 0
         # Older OKAPI versions can still run an unbounded search.
         caps = {
             k: v
@@ -236,14 +261,27 @@ class OKAPIMethod(Method):
             )
             self._seed_population(okapi, np.random.default_rng(self.seed + r))
             okapi.train(self.generations)
+            total_evals += int(getattr(okapi, "total_evaluations", 0))
             trees = okapi.pareto_trees
             fits = np.asarray(okapi.pareto_fitnesses)
             i = int(np.argmax(fits[:, 0]))
             if fits[i, 0] > best_fit:
                 best_fit, best_tree, self.okapi = fits[i, 0], trees[i], okapi
 
+        import okapi as okapi_mod
+
         self.best_tree = best_tree
         self.best_nodes = self.best_tree.nodes_count
+        self.actual_evals_ = total_evals
+        self.variant_metadata_ = {
+            "okapi_version": _resolve_okapi_version(okapi_mod),
+            "engine_class": "Okapi",
+            "objective": self.fitness,
+            "selector": "max_fit",
+            "optimizer_seed": int(self.seed),
+            "actual_evals": total_evals,
+            "best_nodes": int(self.best_nodes),
+        }
         return self
 
     def predict(self, preds):
@@ -344,6 +382,7 @@ class OkapiIslandsMethod(Method):
         import okapi
         from okapi import HeterogeneousIslandOkapi
         from okapi.functions import scale_vector_to_sum_1
+        from okapi import globals as state
         from okapi.pareto import maximize
         from okapi.selection import row_brier_loss
 
@@ -354,10 +393,43 @@ class OkapiIslandsMethod(Method):
             data = data[:, :, 1:2]
         y = np.asarray(fit_y, dtype=np.int64).ravel()
 
+        passthrough = getattr(state, "_passthrough", _identity)
+        pf = passthrough if n_classes == 2 else scale_vector_to_sum_1
+
+        if self.n_providers_ == 1:
+            from okapi.node import ValueNode
+            from okapi.tree import Tree
+
+            self.best_tree = Tree.create_tree_from_root(
+                ValueNode(None, data[:, 0], "model_000.npy"),
+                backend_name="numpy",
+                postprocessing_fn=pf,
+            )
+            self.selection_diagnostics_ = {}
+            self.actual_evals_ = 0
+            self.evals_per_island_ = []
+            self.best_nodes = int(self.best_tree.nodes_count)
+            self.variant_metadata_ = {
+                "okapi_version": _resolve_okapi_version(okapi),
+                "engine_class": "HeterogeneousIslandOkapi",
+                "objective": "brier_fitness",
+                "selector": "pareto_1se",
+                "complexity_mode": self.complexity_mode,
+                "se_factor": float(self.se_factor),
+                "optimizer_seed": int(self.seed),
+                "actual_evals": 0,
+                "evals_per_island": json.dumps([]),
+                "best_nodes": self.best_nodes,
+            }
+            return self
+
         def _fitness(pred, gt):
             return 1.0 - 0.5 * float(np.mean(row_brier_loss(pred, gt)))
 
-        with tempfile.TemporaryDirectory(prefix="okapi_islands_") as temp:
+        with (
+            _okapi_context(n_classes, training=True),
+            tempfile.TemporaryDirectory(prefix="okapi_islands_") as temp,
+        ):
             directory = Path(temp)
             paths = []
             for i in range(self.n_providers_):
@@ -366,7 +438,6 @@ class OkapiIslandsMethod(Method):
                 paths.append(p)
             gt_path = directory / "gt.npy"
             np.save(gt_path, y)
-            pf = None if n_classes == 2 else scale_vector_to_sum_1
             engine = HeterogeneousIslandOkapi(
                 paths,
                 gt_path,
@@ -396,7 +467,7 @@ class OkapiIslandsMethod(Method):
         self.evals_per_island_ = list(engine.evaluations_per_island)
         self.best_nodes = int(best_tree.nodes_count)
         self.variant_metadata_ = {
-            "okapi_version": getattr(okapi, "__version__", "unknown"),
+            "okapi_version": _resolve_okapi_version(okapi),
             "engine_class": "HeterogeneousIslandOkapi",
             "objective": "brier_fitness",
             "selector": "pareto_1se",
@@ -404,7 +475,8 @@ class OkapiIslandsMethod(Method):
             "se_factor": float(self.se_factor),
             "optimizer_seed": int(self.seed),
             "actual_evals": self.actual_evals_,
-            "evals_per_island": self.evals_per_island_,
+            "evals_per_island": json.dumps(self.evals_per_island_),
+            "best_nodes": self.best_nodes,
         }
         return self
 
@@ -415,7 +487,8 @@ class OkapiIslandsMethod(Method):
         if self.n_classes == 2:
             data = data[:, :, 1:2]
         providers = {f"model_{i:03}.npy": data[:, i] for i in range(self.n_providers_)}
-        out = self.best_tree.do_pred_on_another_tensors(current_tensors=providers)
+        with _okapi_context(self.n_classes, training=False):
+            out = self.best_tree.do_pred_on_another_tensors(current_tensors=providers)
         arr = np.asarray(out, dtype=np.float64)
         if arr.ndim == 1:
             arr = arr[:, None]

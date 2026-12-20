@@ -279,3 +279,102 @@ def test_f7_okapi_islands_adapter_matches_direct_engine():
 
     assert np.allclose(adapter_pred, direct_pred, rtol=1e-12, atol=1e-12)
     assert adapter.actual_evals_ == int(engine.total_evaluations)
+
+
+def test_round2_reference_oracle_support_matches_generators():
+    from fusionbench import load_reference_dataset
+
+    for sid, expected_support in (
+        ("deadweight", 4),
+        ("needle", 3),
+        ("high_dim_multiclass", 8),
+        ("noisy_fit_labels", 4),
+        ("redundant_pool", 1),
+    ):
+        ref = load_reference_dataset(sid)
+        assert ref.meta["oracle_n_models"] == expected_support
+        df = evaluate_dataset(ref, methods=["simple_average"]).set_index("method")
+        assert int(df.loc["oracle", "n_models_used"]) == expected_support
+
+
+def test_round2_committee_k2_boundary_numbers():
+    from fusionbench.eval.metrics import brier_score
+
+    bank = generate_dataset("committee", k=2, n_per_split=1024, seed=1729)
+    avg = bank.test_preds.mean(axis=1)
+    ora = bank.test_oracle
+    assert int((avg.argmax(axis=1) != ora.argmax(axis=1)).sum()) == 0
+    assert brier_score(bank.test_y, avg, 2) == pytest.approx(0.2768, abs=5e-4)
+    assert brier_score(bank.test_y, ora, 2) == pytest.approx(0.2350, abs=5e-4)
+
+
+def test_round2_okapi_islands_isolated_from_global_state_and_records_metadata(tmp_path):
+    pytest.importorskip("okapi")
+    from okapi.functions import set_multiclass_postprocessing
+    from okapi.globals import _passthrough, postprocessing_function, set_postprocessing_function
+
+    bank = generate_dataset("committee", n_per_split=128, seed=1729, k=4)
+    prev_pf = postprocessing_function._postprocessing_function
+    orig_rng = np.random.get_state()
+    try:
+        set_postprocessing_function(_passthrough)
+        df_default = evaluate_dataset(
+            bank,
+            methods=[
+                OkapiIslandsMethod(
+                    population_size=6,
+                    population_multiplier=1,
+                    iterations=2,
+                    max_evaluations=120,
+                    n_seeds_per_island=2,
+                    seed=0,
+                )
+            ],
+        )
+        np.random.set_state(orig_rng)
+        set_multiclass_postprocessing()
+        df_mc = evaluate_dataset(
+            bank,
+            methods=[
+                OkapiIslandsMethod(
+                    population_size=6,
+                    population_multiplier=1,
+                    iterations=2,
+                    max_evaluations=120,
+                    n_seeds_per_island=2,
+                    seed=0,
+                )
+            ],
+        )
+        # Global multiclass postprocessor must remain restored after fit/predict.
+        assert postprocessing_function._postprocessing_function is not _passthrough
+    finally:
+        set_postprocessing_function(prev_pf)
+        np.random.set_state(orig_rng)
+
+    r1 = df_default[df_default["method"] == "okapi_islands"].iloc[0]
+    r2 = df_mc[df_mc["method"] == "okapi_islands"].iloc[0]
+    assert r1["test_brier"] == pytest.approx(r2["test_brier"], abs=0.0)
+    assert r1["best_nodes"] == r2["best_nodes"]
+    assert r1["actual_evals"] == r2["actual_evals"]
+
+    # Required provenance metadata survives CSV round-trip.
+    csv_path = tmp_path / "islands.csv"
+    df_default.to_csv(csv_path, index=False)
+    reloaded = pd.read_csv(csv_path)
+    row = reloaded[reloaded["method"] == "okapi_islands"].iloc[0]
+    for col in (
+        "okapi_version",
+        "engine_class",
+        "objective",
+        "selector",
+        "optimizer_seed",
+        "actual_evals",
+        "evals_per_island",
+    ):
+        assert col in reloaded.columns
+    assert row["engine_class"] == "HeterogeneousIslandOkapi"
+    assert row["objective"] == "brier_fitness"
+    assert row["selector"] == "pareto_1se"
+    assert int(row["optimizer_seed"]) == 0
+    assert int(row["actual_evals"]) <= 120

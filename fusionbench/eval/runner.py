@@ -26,6 +26,27 @@ def _regret(primary: str, oracle_val: float, method_val: float) -> float:
     )
 
 
+def _resolve_oracle_n_models(ds: Dataset) -> int:
+    support = ds.meta.get("oracle_n_models")
+    if support is not None:
+        return int(support)
+    sid = ds.meta.get("scenario_id")
+    if sid:
+        from fusionbench.scenarios import get_scenario
+
+        for key in ("parameters", "knobs"):
+            params = ds.meta.get(key)
+            if isinstance(params, dict):
+                try:
+                    sc = get_scenario(sid, **params)
+                    sup = sc.oracle_n_models()
+                    if sup is not None:
+                        return int(sup)
+                except Exception:
+                    continue
+    return ds.n_models
+
+
 def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
     """Fit and score the selected method instances or registry IDs on one bank."""
     if methods is None:
@@ -54,7 +75,7 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
                 0.0,
                 0.0,
                 oracle_test,
-                n_models_used=ds.meta.get("oracle_n_models", ds.n_models),
+                n_models_used=_resolve_oracle_n_models(ds),
                 excess_brier=0.0,
             )
         )
@@ -120,6 +141,9 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
         )
         if isinstance(method, (TopN, CaruanaSelection)):
             rows[-1].update(n_selected=method.n_selected_, fit_metric=method.metric_)
+        variant_meta = getattr(method, "variant_metadata_", None)
+        if isinstance(variant_meta, dict):
+            rows[-1].update(variant_meta)
 
     if not rows:
         raise ValueError(

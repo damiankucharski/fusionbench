@@ -56,4 +56,14 @@ def load_reference_dataset(scenario_id: str) -> Dataset:
         ds = _read_dataset_dir(ZipPath(archive))
     ds.meta["reference_bank"] = version
     ds.meta["reference_sha256"] = expected_hash
+    if "oracle_n_models" not in ds.meta and ds.test_oracle is not None:
+        from fusionbench.scenarios import get_scenario
+
+        try:
+            sc = get_scenario(scenario_id, **ds.meta.get("parameters", {}))
+            support = sc.oracle_n_models()
+        except Exception:
+            support = None
+        if support is not None:
+            ds.meta["oracle_n_models"] = int(support)
     return ds

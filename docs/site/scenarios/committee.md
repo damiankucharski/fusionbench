@@ -9,7 +9,7 @@
 
 <p class="fb-lead" markdown="1">Conditionally independent calibrated classifiers where summing log-odds outperforms averaging probabilities.</p>
 
-Serves as the clean stationary baseline of the benchmark, isolating the gap between decision accuracy and probability calibration. Every base model is marginally calibrated and observes conditionally independent Gaussian evidence about a balanced binary label. At seed 1729 across 1,024 test rows, simple probability averaging and the Bayes posterior both classify 1,002 instances correctly and disagree on only 4 decisions, yet their Brier losses are 0.2402 and 0.0318. Averaging systematically underestimates joint certainty when models agree, losing proper scoring performance relative to aggregating log odds. At the two model boundary (`k = 2`), balanced averaging and the Bayes posterior match exactly; divergence emerges for `k >= 3`.
+Serves as the clean stationary baseline of the benchmark, isolating the gap between decision accuracy and probability calibration. Every base model is marginally calibrated and observes conditionally independent Gaussian evidence about a balanced binary label. At the two model boundary (`k = 2`) under balanced priors, simple probability averaging and the Bayes posterior share the exact same 0.5 decision boundary (0 decision disagreements across 1,024 test rows at seed 1729), yet their predicted probabilities already differ (Brier loss 0.2768 vs 0.2350) because averaging underestimates joint certainty. For `k >= 3`, averaging diverges in decisions as well: at default `k = 10` (seed 1729, 1,024 test rows), both methods classify 1,002 instances correctly and disagree on 4 decisions, while Brier loss widens to 0.2402 vs 0.0318.
 
 ## Generative Model & Bayes Oracle
 
@@ -51,7 +51,7 @@ $$
 
 ## Controlled Interventions
 
-Sweep `k` from 2 to 20 to compare decision accuracy against confidence quality: averaging matches Bayes exactly at `k = 2` and diverges progressively for `k >= 3` as joint certainty grows.
+Sweep `k` from 2 to 20 to compare decision accuracy against confidence quality: at `k = 2`, averaging matches Bayes in classification decisions (0 disagreements at seed 1729) while already losing Brier calibration (0.2768 vs 0.2350), and for `k >= 3` it diverges in both decisions and confidence.
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset

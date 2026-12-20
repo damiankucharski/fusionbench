@@ -26,7 +26,7 @@ docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.5,<10"]
 
 [dependency-groups]
 okapi = [
-    "okapi @ git+https://github.com/damiankucharski/OKAPI@9871dac460eb295a9935fd1d28acf2ea54bf7f73",
+    "okapi @ git+https://github.com/damiankucharski/OKAPI@dev",
     "torch>=2.2",
 ]
 
