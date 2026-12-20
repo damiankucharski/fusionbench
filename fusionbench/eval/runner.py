@@ -42,7 +42,8 @@ def _resolve_oracle_n_models(ds: Dataset) -> int:
                     sup = sc.oracle_n_models()
                     if sup is not None:
                         return int(sup)
-                except Exception:
+                except (TypeError, ValueError):
+                    # Older banks can carry constructor arguments from a previous schema.
                     continue
     return ds.n_models
 
@@ -107,6 +108,11 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
                 test_pred = method.predict(ds.test_preds)
             fit_m = score(ds.fit_y, fit_pred, ds.n_classes)
             test_m = score(ds.test_y, test_pred, ds.n_classes)
+            excess = (
+                expected_excess_brier(test_pred, ds.test_oracle)
+                if ds.test_oracle is not None
+                else np.nan
+            )
         except Exception as exc:  # noqa: BLE001 — record and continue
             rows.append(
                 {
@@ -120,11 +126,6 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
                 }
             )
             continue
-        excess = (
-            expected_excess_brier(test_pred, ds.test_oracle)
-            if ds.test_oracle is not None
-            else np.nan
-        )
         rows.append(
             _row(
                 ds,

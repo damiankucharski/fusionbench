@@ -67,12 +67,14 @@ def brier_score(y: np.ndarray, p: np.ndarray, n_classes: int) -> float:
 def expected_excess_brier(p: np.ndarray, oracle: np.ndarray) -> float:
     """Expected excess Brier risk over an exact conditional posterior ``oracle``.
 
+    Both matrices use the same row normalization as ``score``.
     Under a fresh conditional label draw given the same inputs,
     ``E[(Y - p)^2 - (Y - q)^2] = mean(sum((p - q)^2, axis=1))``.
     """
-    return float(
-        np.mean(np.sum((np.asarray(p, dtype=float) - np.asarray(oracle, dtype=float)) ** 2, axis=1))
-    )
+    if np.ndim(p) != 2 or np.shape(p) != np.shape(oracle):
+        raise ValueError("Predictions and oracle must have matching [N, C] shapes")
+    delta = normalize_proba(p) - normalize_proba(oracle)
+    return float(np.mean(np.sum(delta**2, axis=1)))
 
 
 def score(

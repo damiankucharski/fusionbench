@@ -1,4 +1,4 @@
-"""OKAPI adapter smoke test (skipped when okapi/torch are not installed).
+"""NumPy adapter smoke test (skipped when OKAPI is not installed).
 
 Validates that the real OKAPI search runs end-to-end and, in its target regime
 (a logical-gate pathology with competent base models), discovers a gating rule
@@ -8,13 +8,12 @@ that clearly beats naive averaging and stays parsimonious.
 import numpy as np
 import pytest
 
-pytest.importorskip("okapi")
-pytest.importorskip("torch")
+from fusionbench.eval.metrics import score
+from fusionbench.methods.averaging import SimpleAverage
+from fusionbench.methods.okapi import OKAPIMethod
+from fusionbench.scenarios.gates import HardRescue
 
-from fusionbench.eval.metrics import score  # noqa: E402
-from fusionbench.methods.averaging import SimpleAverage  # noqa: E402
-from fusionbench.methods.okapi import OKAPIMethod  # noqa: E402
-from fusionbench.scenarios.gates import HardRescue  # noqa: E402
+pytest.importorskip("okapi")
 
 
 def test_okapi_finds_gate():
@@ -43,7 +42,7 @@ def test_interleaved_tasks_restore_caller_state():
     from okapi.globals import postprocessing_function, set_postprocessing_function
 
     rng = np.random.default_rng(23)
-    params = dict(generations=2, n_restarts=1, n_seeds=3, seed=4, fitness="brier")
+    params = {"generations": 2, "n_restarts": 1, "n_seeds": 3, "seed": 4, "fitness": "brier"}
     previous = postprocessing_function._postprocessing_function
     original_rng = np.random.get_state()
     try:
@@ -76,4 +75,5 @@ def test_single_provider_returns_a_real_one_leaf_tree():
     p = np.random.default_rng(20).dirichlet([1, 1], size=(30, 1))
     model = OKAPIMethod().fit(p, np.arange(30) % 2, task="binary", n_classes=2)
     assert model.best_nodes == 1
+    assert model.n_models_used == 1
     np.testing.assert_allclose(model.predict(p), p[:, 0, :])

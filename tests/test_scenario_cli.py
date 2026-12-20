@@ -90,3 +90,48 @@ def test_explicit_okapi_request_requires_installed_method(monkeypatch, tmp_path)
     with pytest.raises(SystemExit, match="okapi"):
         main(["run", "--methods", "okapi", "--out", str(tmp_path)])
     assert not list(tmp_path.iterdir())
+
+
+def test_incompatible_islands_version_is_unavailable(monkeypatch, tmp_path):
+    import sys
+    from types import SimpleNamespace
+
+    from fusionbench.methods.okapi import OkapiIslandsMethod
+
+    legacy = SimpleNamespace(HeterogeneousIslandOkapi=object)
+    monkeypatch.setitem(sys.modules, "okapi", legacy)
+    assert not OkapiIslandsMethod.available()
+    with pytest.raises(SystemExit, match="uv sync --locked --group okapi"):
+        main(["run", "--methods", "okapi_islands", "--out", str(tmp_path)])
+    assert not list(tmp_path.iterdir())
+
+
+def test_run_signals_a_failed_method_after_saving_the_report(monkeypatch, tmp_path):
+    import pandas as pd
+
+    from fusionbench.methods.okapi import OkapiIslandsMethod
+
+    def fail_fit(self, *args, **kwargs):
+        raise RuntimeError("incompatible OKAPI")
+
+    monkeypatch.setattr(OkapiIslandsMethod, "available", classmethod(lambda cls: True))
+    monkeypatch.setattr(OkapiIslandsMethod, "fit", fail_fit)
+    with pytest.raises(SystemExit, match="incompatible OKAPI"):
+        main(
+            [
+                "run",
+                "--scenarios",
+                "committee",
+                "--n",
+                "128",
+                "--methods",
+                "okapi_islands",
+                "--out",
+                str(tmp_path),
+            ]
+        )
+    rows = pd.read_csv(tmp_path / "results.csv").set_index("method")
+    assert "incompatible OKAPI" in rows.loc["okapi_islands", "error"]
+    references = rows.loc[["simple_average", "top_n", "stacking_lr"]]
+    assert np.isfinite(references.test_brier).all()
+    assert (tmp_path / "run.json").is_file()

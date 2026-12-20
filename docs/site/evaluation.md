@@ -174,11 +174,23 @@ original behavior of omitting the fit oracle after class-balanced selection.
 
 ## Optional OKAPI Integration
 
-To benchmark the genetic programming fusion engine **OKAPI 2.1** alongside the built-in references on identical splits, install the optional dependency group (`uv sync --group okapi`) or install directly from the `dev` branch (NumPy core only, or add `torch>=2.2` for PyTorch metrics):
+From a FusionBench checkout, install the optional `okapi` group to use the
+tested revision of **OKAPI 2.1**. Both adapters run on NumPy. To check the
+installation, run one small comparison and look for four scored methods in
+`results/committee/mechanisms.csv` under the `selected` group.
 
 ```bash
-python -m pip install . 'okapi @ git+https://github.com/damiankucharski/OKAPI@dev'
+uv sync --locked --group okapi
+uv run --no-sync fusionbench run --scenarios committee --n 128 --methods okapi_islands --out results/committee
 ```
+
+With pip 25.1 or later, use `python -m pip install . --group okapi` from the
+same checkout. The dependency group pins the Git revision in `pyproject.toml`.
+
+The CLI checks for the island evaluation counters before starting. If an
+installed method fails during a run, the CLI saves the partial report and
+exits with a nonzero status. Check the `error` column in `results.csv`
+for the affected scenarios and methods.
 
 Two adapters are registered so historical and 2.1 island runs remain distinguishable:
 

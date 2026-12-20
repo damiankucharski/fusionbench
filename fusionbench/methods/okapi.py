@@ -23,10 +23,12 @@ def _identity(x):
     return x
 
 
-def _validate_fit_labels(fit_y, n_classes: int) -> np.ndarray:
+def _validate_fit_labels(fit_y, n_classes: int, n_samples: int) -> np.ndarray:
     arr = np.asarray(fit_y)
-    if arr.size == 0 or arr.ndim > 2 or (arr.ndim == 2 and arr.shape[1] != 1):
+    if arr.size == 0 or arr.ndim not in (1, 2) or (arr.ndim == 2 and arr.shape[1] != 1):
         raise ValueError(f"Expected nonempty 1D or (N, 1) class labels, got shape {arr.shape}")
+    if len(arr) != n_samples:
+        raise ValueError(f"Expected {n_samples} class labels, got {len(arr)}")
     flat = arr.ravel()
     if flat.dtype.kind == "b":
         flat = flat.astype(np.int64)
@@ -194,7 +196,7 @@ class OKAPIMethod(Method):
 
     def fit(self, fit_preds, fit_y, *, task, n_classes):
         super().fit(fit_preds, fit_y, task=task, n_classes=n_classes)
-        y = _validate_fit_labels(fit_y, n_classes)
+        y = _validate_fit_labels(fit_y, n_classes, len(fit_preds))
         self.n_providers_ = fit_preds.shape[1]
         data = self._to_okapi(np.asarray(fit_preds, dtype=np.float64))
         with (
@@ -323,31 +325,13 @@ class OKAPIMethod(Method):
         return normalize_proba(arr)
 
     def tree_repr(self) -> str:
-        try:
-            return repr(self.best_tree)
-        except Exception:
-            return "<okapi tree>"
+        return repr(self.best_tree) if hasattr(self, "best_tree") else "<okapi tree>"
 
     @property
     def n_models_used(self) -> int | None:
         if not hasattr(self, "best_tree"):
             return None
-        try:
-            seen: set[str] = set()
-            stack = [self.best_tree.root]
-            while stack:
-                node = stack.pop()
-                node_id = getattr(node, "id", None)
-                if isinstance(node_id, str) and node_id.startswith("m"):
-                    seen.add(node_id)
-                children = getattr(node, "children", None)
-                if children:
-                    stack.extend(children)
-            if seen:
-                return len(seen)
-        except Exception:
-            pass
-        return getattr(self, "n_providers_", None)
+        return len({node.id for node in self.best_tree.nodes["value_nodes"]})
 
 
 class OkapiIslandsMethod(Method):
@@ -396,30 +380,30 @@ class OkapiIslandsMethod(Method):
     @classmethod
     def available(cls) -> bool:
         try:
-            from okapi import HeterogeneousIslandOkapi  # noqa: F401
-            return True
+            from okapi import HeterogeneousIslandOkapi
         except ImportError:
             return False
+        return hasattr(HeterogeneousIslandOkapi, "evaluations_per_island")
 
     def fit(self, fit_preds, fit_y, *, task, n_classes):
+        if not self.available():
+            raise RuntimeError(
+                "okapi_islands requires OKAPI with evaluations_per_island. "
+                "Install the tested version with `uv sync --locked --group okapi`."
+            )
         import okapi
         from okapi import HeterogeneousIslandOkapi
-        from okapi.functions import scale_vector_to_sum_1
         from okapi import globals as state
+        from okapi.functions import scale_vector_to_sum_1
         from okapi.pareto import maximize
         from okapi.selection import row_brier_loss
 
         super().fit(fit_preds, fit_y, task=task, n_classes=n_classes)
-        if not hasattr(HeterogeneousIslandOkapi, "evaluations_per_island"):
-            raise RuntimeError(
-                "okapi_islands requires OKAPI >= 2.1.0 with evaluations_per_island "
-                "(including PR #35 on OKAPI)."
-            )
         self.n_providers_ = int(fit_preds.shape[1])
         data = np.asarray(fit_preds, dtype=np.float64)
         if n_classes == 2:
             data = data[:, :, 1:2]
-        y = _validate_fit_labels(fit_y, n_classes)
+        y = _validate_fit_labels(fit_y, n_classes, len(fit_preds))
 
         passthrough = getattr(state, "_passthrough", _identity)
         pf = passthrough if n_classes == 2 else scale_vector_to_sum_1
@@ -529,4 +513,4 @@ class OkapiIslandsMethod(Method):
     def n_models_used(self) -> int | None:
         if not hasattr(self, "best_tree"):
             return None
-        return len({node.id for node in self.best_tree.nodes.get("value_nodes", [])})
+        return len({node.id for node in self.best_tree.nodes["value_nodes"]})

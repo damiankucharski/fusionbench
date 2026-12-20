@@ -109,9 +109,10 @@ def _methods(names):
     requested = comparison_names(names)
     methods = default_methods(requested or None)
     if requested and (missing := set(requested) - {m.name for m in methods}):
-        raise SystemExit(
-            f"Install optional dependencies for: {', '.join(sorted(missing))}"
-        )
+        message = f"Install optional dependencies for: {', '.join(sorted(missing))}"
+        if missing & {"okapi", "okapi_islands"}:
+            message += ". Run `uv sync --locked --group okapi` for the tested OKAPI revision."
+        raise SystemExit(message)
     return methods
 
 
@@ -173,6 +174,16 @@ def cmd_run(args):
     )
     print(rel.to_string(index=False))
     print(f"\nreport written to {out}")
+    _check_method_errors(df)
+
+
+def _check_method_errors(results):
+    """Keep the saved partial report and signal incomplete runs to callers."""
+    from fusionbench.eval.report import _ok_mask
+
+    failures = results.loc[~_ok_mask(results), ["scenario", "method", "error"]]
+    if not failures.empty:
+        raise SystemExit(failures.to_string(index=False))
 
 
 def cmd_evaluate(args):
@@ -185,9 +196,7 @@ def cmd_evaluate(args):
     results = evaluate_dataset(ds, methods)
     out = save_report(results, args.out)
     print(f"report written to {out}")
-    failures = results.loc[results.error != "", ["method", "error"]]
-    if not failures.empty:
-        raise SystemExit(failures.to_string(index=False))
+    _check_method_errors(results)
 
 
 def cmd_sweep(args):
