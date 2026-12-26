@@ -30,7 +30,7 @@ class PolarityFault(Scenario):
     def model_ids(self):
         return ["unstable", *[f"stable_{i}" for i in range(1, 7)]]
 
-    def _generate(self, n, rng):
+    def sample(self, n, rng):
         y = rng.integers(2, size=n)
         common = rng.normal(size=n)
         noise = rng.normal(size=(n, len(self.strengths)))

@@ -83,6 +83,6 @@ for label, ds in [("Default", default_bank), ("Stationary control (test_mix=fit_
     - **Default tensor shape:** `(n_per_split, 2, 2)` · primary metric `brier`
     - **Column identifiers (`model_ids`):** `stable`, `shortcut`
     - **Taxonomy tags:** group `transfer_shift` · Operational stress.
-    - **Packaged offline reference:** `load_reference_dataset("environment_shortcut")` (128 fit / 128 test rows, seed `1729`, archive `reference-v3` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("environment_shortcut")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/environment_shortcut.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/environment_shortcut.py)
 

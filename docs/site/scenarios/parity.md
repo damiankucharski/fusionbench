@@ -76,6 +76,6 @@ for label, ds in [("Default", default_bank), ("Weak second bit (second_accuracy=
     - **Default tensor shape:** `(n_per_split, 4, 2)` · primary metric `macro_f1`
     - **Column identifiers (`model_ids`):** `c0_d0`, `c0_d1`, `c1_d0`, `c1_d1`
     - **Taxonomy tags:** group `structured_rules` · Capability probe.
-    - **Packaged offline reference:** `load_reference_dataset("parity")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("parity")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/gates.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/gates.py)
 

@@ -200,7 +200,7 @@ def test_transfer_never_calls_oracle_and_custom_scenario_can_omit_it():
         def model_ids(self):
             return ["provider"]
 
-        def _generate(self, n, rng):
+        def sample(self, n, rng):
             p = rng.random((n, 1))
             return np.stack((1 - p, p), axis=-1), rng.integers(2, size=n), {}
 

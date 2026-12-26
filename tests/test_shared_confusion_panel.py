@@ -11,7 +11,7 @@ from fusionbench import (
     save_dataset,
 )
 from fusionbench.scenarios.multiclass_provider_panel import MulticlassProviderPanel
-from fusionbench.scenarios.registry import STANDARD_V1_SCENARIOS
+from fusionbench.scenarios.registry import STANDARD_SCENARIOS
 
 ID = "shared_confusion_panel"
 
@@ -26,7 +26,7 @@ def matrices():
 
 
 def test_paired_defaults_and_external_rng_across_splits():
-    assert ID in list_scenarios() and ID not in STANDARD_V1_SCENARIOS
+    assert ID in list_scenarios() and ID not in STANDARD_SCENARIOS
     shared, private = matrices()
     options = [
         {},
@@ -194,35 +194,11 @@ def test_similar_classes_is_a_standard_regression_case_on_both_splits():
     from fusionbench.transfer import load_preset
 
     scenario_id = "similar_classes_38"
-    expected = [
-        *STANDARD_V1_SCENARIOS,
-        scenario_id,
-        "rare_specialist",
-        "redundant_pool",
-        "environment_shortcut",
-        "selective_fallback",
-        "cloned_shortcut",
-        "rare_shortcut_noise",
-        "stratified_pool",
-        "grouped_rare_event",
-        "shared_error_bloc",
-        "rare_scene_specialist",
-        "threshold_asymmetry",
-        "prior_shift",
-        "class_specialist",
-        "difficulty_correlation",
-        "high_dim_multiclass",
-        "noisy_fit_labels",
-    ]
+    expected = list(STANDARD_SCENARIOS)
+    assert scenario_id in expected
     assert [s._registry_metadata["scenario_id"] for s in default_suite()] == expected
     assert [s._registry_metadata["scenario_id"] for s in _scenarios(None)] == expected
     assert list(load_preset("standard")["scenarios"]) == expected
-    assert list(load_preset("standard-v2")["scenarios"]) == expected[:20]
-    assert list(load_preset("standard-v3")["scenarios"]) == expected[:24]
-    assert list(load_preset("standard-v4")["scenarios"]) == expected[:25]
-    assert list(load_preset("standard-v5")["scenarios"]) == expected[:27]
-    assert list(load_preset("standard-v6")["scenarios"]) == expected[:30]
-    assert list(load_preset("standard-v7")["scenarios"]) == expected[:34]
     assert load_preset("standard") == load_preset("standard-v8")
     data = get_scenario(scenario_id).build(n_per_split=1024, seed=37)
     base = get_scenario("multiclass_provider_panel").build(n_per_split=1024, seed=37)

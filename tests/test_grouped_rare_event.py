@@ -25,21 +25,12 @@ def draw(rows=43, **knobs):
 @pytest.mark.parametrize(
     "scenario_id", [ID, "shared_error_bloc", "rare_scene_specialist"]
 )
-def test_version_six_appends_three_slots_and_bundles_their_banks(scenario_id):
-    v5 = load_preset("standard-v5")
-    v6 = load_preset("standard-v6")
-    assert len(v5["scenarios"]) == 27
-    new = {
-        key: {"seed_slot": idx}
-        for idx, key in enumerate(
-            (ID, "shared_error_bloc", "rare_scene_specialist"), start=27
-        )
-    }
-    assert v6 == {**v5, "scenarios": {**v5["scenarios"], **new}}
-    assert load_preset("standard-v6") == v6
+def test_standard_seed_slot_and_reference_bank(scenario_id):
+    slot = 27 + (ID, "shared_error_bloc", "rare_scene_specialist").index(scenario_id)
+    assert load_preset("standard")["scenarios"][scenario_id] == {"seed_slot": slot}
     live = generate_dataset(scenario_id, seed=1729, n_per_split=128)
     frozen = load_reference_dataset(scenario_id)
-    assert frozen.meta["reference_bank"] == "reference-v6"
+    assert frozen.meta["reference_bank"] == "reference-v8"
     for split in ("fit", "test"):
         np.testing.assert_array_equal(
             getattr(frozen, f"{split}_y"), getattr(live, f"{split}_y")

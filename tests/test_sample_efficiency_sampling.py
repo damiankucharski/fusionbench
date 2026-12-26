@@ -30,13 +30,12 @@ def test_source_prefixes_preserve_a_rare_fit_prior_and_replay_by_seed():
     assert not np.array_equal(small.fit_preds, other.fit_preds)
 
 
-@pytest.mark.parametrize("policy", ["source", "legacy_balanced"])
-def test_rows_labels_oracles_and_groups_stay_aligned(policy):
+def test_rows_labels_oracles_and_groups_stay_aligned():
     bank = generate_dataset("rare_scene_specialist", n_per_split=123, seed=1)
     groups = bank.meta["evaluation_groups"]
     for fields in groups.values():
         fields["original_row"] = list(range(123))
-    sampled = sample_efficiency_bank(bank, fit_n=19, test_n=17, seed=2, sampling=policy)
+    sampled = sample_efficiency_bank(bank, fit_n=19, test_n=17, seed=2)
     for split in ("fit", "test"):
         subset = sampled.meta["evaluation_groups"][split]
         rows = np.asarray(subset["original_row"])
@@ -45,17 +44,13 @@ def test_rows_labels_oracles_and_groups_stay_aligned(policy):
                 subset[field], np.asarray(groups[split][field])[rows]
             )
         for name in ("preds", "y", "oracle"):
-            if name == "oracle" and split == "fit" and policy == "legacy_balanced":
-                assert sampled.fit_oracle is None
-            else:
-                value = getattr(bank, f"{split}_{name}")
-                if value is not None:
-                    np.testing.assert_array_equal(
-                        getattr(sampled, f"{split}_{name}"), value[rows]
-                    )
-        if policy == "source":
-            assert sampled.meta["sampling"][f"{split}_n_complete_scenes"] == 2
-            assert sampled.meta["sampling"][f"{split}_n_partial_scenes"] == 1
+            value = getattr(bank, f"{split}_{name}")
+            if value is not None:
+                np.testing.assert_array_equal(
+                    getattr(sampled, f"{split}_{name}"), value[rows]
+                )
+        assert sampled.meta["sampling"][f"{split}_n_complete_scenes"] == 2
+        assert sampled.meta["sampling"][f"{split}_n_partial_scenes"] == 1
         assert groups[split]["original_row"] == list(range(123))
 
 
@@ -92,23 +87,14 @@ def test_source_prefixes_keep_stratified_pool_joint_allocation():
         previous = sampled.fit_preds
 
 
-def test_source_is_exact_and_legacy_matches_archived_nine_class_rows():
+def test_source_is_exact_for_nine_classes():
     bank = generate_dataset("high_dim_multiclass", n_per_split=300, seed=9)
-    old = degrade_fit(bank, fit_n=64, seed=3, sampling="legacy_balanced")
-    sampled = sample_efficiency_bank(
-        bank, fit_n=64, test_n=300, seed=3, sampling="legacy_balanced"
-    )
-    info = sampled.meta["sampling"]
-    assert info["requested_fit_n"] == 64 and info["fit_n"] == 63
-    np.testing.assert_array_equal(sampled.fit_preds, old.fit_preds)
-    np.testing.assert_array_equal(sampled.fit_y, old.fit_y)
-    np.testing.assert_array_equal(sampled.test_preds, old.test_preds)
     source = sample_efficiency_bank(bank, fit_n=64, test_n=300, seed=3)
     default_degraded = degrade_fit(bank, fit_n=64, seed=3)
     assert len(source.fit_y) == 64
     np.testing.assert_array_equal(default_degraded.fit_preds, source.fit_preds)
     np.testing.assert_array_equal(default_degraded.fit_y, source.fit_y)
-    np.testing.assert_array_equal(source.test_preds, old.test_preds)
+    np.testing.assert_array_equal(source.test_preds, bank.test_preds)
 
 
 def test_sampling_rng_is_distinct_from_the_bank_rng():
@@ -121,13 +107,8 @@ def test_sampling_rng_is_distinct_from_the_bank_rng():
     assert 20 <= sampled.fit_y.sum() <= 44
 
 
-@pytest.mark.parametrize(
-    ("policy", "actual"), [("source", 42), ("legacy_balanced", 36)]
-)
-def test_extending_grid_with_fixed_bank_keeps_scores_and_reports_actual_sizes(
-    policy, actual
-):
-    options = {"test_n": 40, "bank_n": 128, "seeds": [5], "sampling": policy}
+def test_extending_grid_with_fixed_bank_keeps_scores_and_reports_actual_sizes():
+    options = {"test_n": 40, "bank_n": 128, "seeds": [5]}
     a = sample_efficiency_sweep(
         "high_dim_multiclass", ["top_n"], fit_ns=[42], **options
     )
@@ -137,7 +118,7 @@ def test_extending_grid_with_fixed_bank_keeps_scores_and_reports_actual_sizes(
     pair = b[b.requested_fit_n == 42]
     np.testing.assert_array_equal(a.fit_brier, pair.fit_brier)
     np.testing.assert_array_equal(a.test_brier, pair.test_brier)
-    assert set(pair.fit_n) == {actual}
+    assert set(pair.fit_n) == {42}
     assert set(pair.bank_n) == {128}
 
 
@@ -148,7 +129,7 @@ def test_extending_grid_with_fixed_bank_keeps_scores_and_reports_actual_sizes(
         {"fit_n": 0},
         {"fit_n": 2.5},
         {"seed": -2},
-        {"sampling": "unknown"},
+        {"fit_n": 11},
     ],
 )
 def test_invalid_requests_fail(overrides):

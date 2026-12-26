@@ -110,7 +110,7 @@ class NativeSwitch(Scenario):
             threshold=self.threshold,
         )
 
-    def _generate(self, n, rng):
+    def sample(self, n, rng):
         sample = self.draw(n, rng)
         a, b = self.roles
         material = np.abs(sample.preds[:, a, 1] - sample.preds[:, b, 1]) >= 0.25

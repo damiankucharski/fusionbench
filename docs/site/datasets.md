@@ -39,7 +39,7 @@ At a fixed package version, `(scenario_id, parameters, n_per_split, seed)` deter
 
 ## Loading Packaged Offline References
 
-Each of the 30 standard scenarios ships with a lightweight packaged offline reference dataset (128 fitting rows and 128 test rows at seed `1729`) for unit tests and implementation verification:
+Each of the 36 standard scenarios ships with a lightweight packaged offline reference dataset (128 fitting rows and 128 test rows at seed `1729`) for unit tests and implementation verification:
 
 ```python
 from fusionbench import load_reference_dataset
@@ -51,7 +51,7 @@ print(bank.meta["reference_bank"], bank.meta["reference_sha256"])
 ```
 
 !!! tip "Reference banks vs. repeated evaluation across seeds"
-    Use packaged offline references to verify that two implementations match exactly on the same inputs. For empirical benchmarking and confidence intervals, always generate multiple independent draws via `generate_dataset` across fresh seeds. See [Reference Provenance](reference-provenance.md) for archive checksums and historical reproduction scripts.
+    Use packaged offline references to verify that two implementations match exactly on the same inputs. For empirical benchmarking and confidence intervals, always generate multiple independent draws via `generate_dataset` across fresh seeds. See [Reference Provenance](reference-provenance.md) for checksums and rebuild instructions.
 
 ## Saving and Reloading on Disk
 

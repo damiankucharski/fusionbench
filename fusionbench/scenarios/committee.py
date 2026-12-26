@@ -35,7 +35,7 @@ class Committee(Scenario):
     def model_ids(self) -> list[str]:
         return [f"m{i}" for i in range(self.k)]
 
-    def _generate(self, n, rng):
+    def sample(self, n, rng):
         y = rng.integers(0, 2, n)
         cols = [
             cal.to_binary_proba(cal.binary_calibrated(y, self.accuracy, rng))
@@ -77,7 +77,7 @@ class DeadWeight(Scenario):
             f"bad{i}" for i in range(self.n_bad)
         ]
 
-    def _generate(self, n, rng):
+    def sample(self, n, rng):
         y = rng.integers(0, 2, n)
         cols = [
             cal.to_binary_proba(cal.binary_calibrated(y, self.accuracy, rng))
@@ -144,7 +144,7 @@ class Saturated(Scenario):
     def model_ids(self):
         return [f"m{i}" for i in range(self.k)]
 
-    def _generate(self, n, rng):
+    def sample(self, n, rng):
         y = rng.integers(0, self._nc, n)
         shared = rng.standard_normal((n, self._nc))
         cols = [

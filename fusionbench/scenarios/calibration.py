@@ -28,7 +28,7 @@ def _detector_log_ratio(p, accuracy):
 
 
 class Miscalibration(Scenario):
-    """Scale historical logit multipliers k to k**temperature_range (0..1)."""
+    """Scale logit multipliers k to k**temperature_range (0..1)."""
 
     task = "binary"
     primary_metric = "log_loss"
@@ -39,21 +39,16 @@ class Miscalibration(Scenario):
         self,
         k: int = 6,
         accuracy: float = 0.78,
-        temperature_range=1.0,
-        oracle_version: str = "v1",
-        **kw,
+        temperature_range: float = 1.0,
+        name: str | None = None,
     ):
         if not 0 <= temperature_range <= 1:
             raise ValueError("temperature_range must lie in [0, 1]")
-        if oracle_version not in ("v1", "v2"):
-            raise ValueError("oracle_version must be 'v1' or 'v2'")
         self.temperature_range = temperature_range
-        self.oracle_version = oracle_version
+        kw = {}
         if temperature_range != 1:
             kw["temperature_range"] = temperature_range
-        if oracle_version != "v1":
-            kw["oracle_version"] = oracle_version
-        super().__init__(k=k, accuracy=accuracy, **kw)
+        super().__init__(name=name, k=k, accuracy=accuracy, **kw)
         self.k, self.accuracy = k, accuracy
 
     @property
@@ -63,7 +58,7 @@ class Miscalibration(Scenario):
     def model_ids(self):
         return [f"m{i}" for i in range(self.k)]
 
-    def _generate(self, n, rng):
+    def sample(self, n, rng):
         y = rng.integers(0, 2, n)
         # Distortion factors: a mix of over- (k>1) and under-confident (k<1) models.
         ks = np.linspace(0.5, 2.5, self.k)
@@ -79,14 +74,7 @@ class Miscalibration(Scenario):
     def bayes_oracle(self, preds, latent):
         ks = latent["ks"]
         p1 = preds[:, :, 1]
-        if self.oracle_version == "v1" and self.temperature_range == 1:
-            # Preserves the published reference-v1 oracle (early 1e-6 clipping).
-            return cal.to_binary_proba(
-                cal.sigmoid((cal.logit(p1) / ks[None, :]).sum(axis=1))
-            )
-        # oracle_version="v2" (and temperature_range < 1): invert the observed
-        # temperature before handling mass at the detector clipping limits so
-        # symmetric extreme evidence cancels cleanly.
+        # Undo temperature scaling before checking detector clipping limits.
         raw = expit(logit(p1) / ks[None, :])
         lower = cal.sharpen(np.full(len(ks), 1e-6), ks)
         upper = cal.sharpen(np.full(len(ks), 1 - 1e-6), ks)
@@ -114,7 +102,7 @@ class MulticlassCommittee(Scenario):
     def model_ids(self):
         return [f"m{i}" for i in range(self.k)]
 
-    def _generate(self, n, rng):
+    def sample(self, n, rng):
         y = rng.integers(0, self._nc, n)
         cols = [
             cal.multiclass_calibrated(y, self.accuracy, self._nc, rng)

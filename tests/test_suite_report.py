@@ -14,7 +14,7 @@ def test_named_panel_from_cli_preserves_weights_and_ids(tmp_path):
         [
             "run",
             "--suite",
-            "standard-v6",
+            "standard-v8",
             "--group",
             "context_routing",
             "--n",
@@ -30,13 +30,14 @@ def test_named_panel_from_cli_preserves_weights_and_ids(tmp_path):
         "gated_experts",
         "rare_specialist",
         "selective_fallback",
+        "class_specialist",
     }
     assert sum(manifest["scenario_weights"].values()) == pytest.approx(1)
     raw = pd.read_csv(tmp_path / "results.csv")
     scores = raw[raw.method == "simple_average"]
     panel = pd.read_csv(tmp_path / "mechanisms.csv").set_index("group")
     assert set(panel.index) == {"selected", "context_routing"}
-    assert set(panel.scored) == {3}
+    assert set(panel.scored) == {4}
     np.testing.assert_allclose(panel.mean_brier, scores.test_brier.mean())
     assert set(scores.scenario_id) == set(manifest["scenarios"])
 

@@ -82,6 +82,6 @@ for label, ds in [("Default", default_bank), ("Weak selector (acc_select=0.55)",
     - **Default tensor shape:** `(n_per_split, 3, 2)` · primary metric `macro_f1`
     - **Column identifiers (`model_ids`):** `selector`, `expert_a`, `expert_b`
     - **Taxonomy tags:** group `context_routing` · Capability probe.
-    - **Packaged offline reference:** `load_reference_dataset("gated_experts")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("gated_experts")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/mixture.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/mixture.py)
 

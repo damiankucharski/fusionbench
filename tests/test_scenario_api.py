@@ -1,4 +1,4 @@
-"""Public scenario discovery, generation, reproducibility and extension contracts."""
+"""InvertedLabels scenario discovery, generation, reproducibility and extension contracts."""
 
 from concurrent.futures import ThreadPoolExecutor
 
@@ -22,14 +22,14 @@ from fusionbench.scenarios.registry import SCENARIOS
 
 
 @pytest.mark.parametrize("scenario_id", list_scenarios())
-def test_public_datasets_match_historical_generator_and_oracle(scenario_id):
+def test_public_datasets_match_registered_generator_and_oracle(scenario_id):
     rows, seed = 37, 1793
-    historical = SCENARIOS[scenario_id]()
+    registered = SCENARIOS[scenario_id]()
     rng = np.random.default_rng(seed)
     dataset = generate_dataset(scenario_id, n_per_split=rows, seed=seed)
     assert isinstance(dataset, Dataset)
-    assert dataset.model_ids == historical.model_ids()
-    assert dataset.name == historical.name
+    assert dataset.model_ids == registered.model_ids()
+    assert dataset.name == registered.name
     assert dataset.meta["scenario_id"] == scenario_id
     assert dataset.meta["seed"] == seed and dataset.meta["n_per_split"] == rows
     assert dataset.meta["fusionbench_version"] == __version__
@@ -42,12 +42,12 @@ def test_public_datasets_match_historical_generator_and_oracle(scenario_id):
             "prior_shift",
             "noisy_fit_labels",
         ):
-            x, y, latent = historical.sample_split(rows, rng, split=split)
+            x, y, latent = registered.sample_split(rows, rng, split=split)
         else:
-            x, y, latent = historical._generate(rows, rng)
+            x, y, latent = registered.sample(rows, rng)
         np.testing.assert_array_equal(x, getattr(dataset, f"{split}_preds"))
         np.testing.assert_array_equal(y, getattr(dataset, f"{split}_y"))
-        expected_oracle = historical.bayes_oracle(x, latent)
+        expected_oracle = registered.bayes_oracle(x, latent)
         if expected_oracle is None:
             assert getattr(dataset, f"{split}_oracle") is None
         else:
@@ -130,34 +130,31 @@ def test_custom_sample_hook_and_numpy_parameters_roundtrip(tmp_path):
         del SCENARIOS[name]
 
 
-def test_legacy_and_public_hooks_share_overrides_and_super_dispatch():
-    class Legacy(Committee):
-        def _generate(self, n, rng):
-            x, y, info = super()._generate(n, rng)
+def test_sample_overrides_follow_super_dispatch():
+    class ReversedModels(Committee):
+        def sample(self, n, rng):
+            x, y, info = super().sample(n, rng)
             return x[:, ::-1], y, info
 
-    class Public(Legacy):
+    class InvertedLabels(ReversedModels):
         def sample(self, n, rng):
             x, y, info = super().sample(n, rng)
             return x, 1 - y, info
 
-    class NewLegacy(Public):
-        def _generate(self, n, rng):
-            x, y, info = super()._generate(n, rng)
+    class ReversedClasses(InvertedLabels):
+        def sample(self, n, rng):
+            x, y, info = super().sample(n, rng)
             return x[:, :, ::-1], y, info
 
     n, seed = 28, 43
-    original_x, original_y, _ = Committee()._generate(
-        n, np.random.default_rng([seed, 7])
-    )
+    original_x, original_y, _ = Committee().sample(n, np.random.default_rng([seed, 7]))
     for generator, expected_x, expected_y in (
-        (Legacy(), original_x[:, ::-1], original_y),
-        (Public(), original_x[:, ::-1], 1 - original_y),
-        (NewLegacy(), original_x[:, ::-1, ::-1], 1 - original_y),
+        (ReversedModels(), original_x[:, ::-1], original_y),
+        (InvertedLabels(), original_x[:, ::-1], 1 - original_y),
+        (ReversedClasses(), original_x[:, ::-1, ::-1], 1 - original_y),
     ):
         for x, y, _ in (
             generator.sample(n, np.random.default_rng([seed, 7])),
-            generator._generate(n, np.random.default_rng([seed, 7])),
             draw_block(generator, seed, 7, n),
         ):
             np.testing.assert_array_equal(x, expected_x)

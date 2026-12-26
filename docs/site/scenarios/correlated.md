@@ -87,6 +87,6 @@ for label, ds in [("Default", default_bank), ("Independent control (corr=0.0)", 
     - **Default tensor shape:** `(n_per_split, 10, 2)` · primary metric `macro_f1`
     - **Column identifiers (`model_ids`):** `block0`, `block1`, `block2`, `block3`, `block4`, `block5`, `block6`, `block7`, …, `diverse1`
     - **Taxonomy tags:** group `error_dependence` · Operational stress.
-    - **Packaged offline reference:** `load_reference_dataset("correlated")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("correlated")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/correlated.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/correlated.py)
 

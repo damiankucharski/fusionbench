@@ -27,7 +27,6 @@ def reliability_sweep(
     noises=(0.0,),
     n_per_split=50_000,
     seed=0,
-    sampling: str = "source",
 ) -> pd.DataFrame:
     ds = scenario.build(n_per_split=n_per_split, seed=seed)
     frames = []
@@ -38,12 +37,11 @@ def reliability_sweep(
                 fit_n=fit_n,
                 label_noise=noise,
                 seed=seed,
-                sampling=sampling,
             )
             df = evaluate_dataset(dd, methods)
             df["fit_n"] = len(dd.fit_y)
             df["requested_fit_n"] = fit_n
-            df["sampling"] = sampling
+            df["sampling"] = "source"
             df["label_noise"] = noise
             frames.append(df)
     return pd.concat(frames, ignore_index=True)
@@ -57,14 +55,12 @@ def sample_efficiency_sweep(
     test_n: int = 4096,
     seeds=(0, 1, 2),
     bank_n: int | None = None,
-    sampling: str = "source",
 ) -> pd.DataFrame:
     """Measure learning curves over fitting sample sizes on a fixed held-out test size.
 
     Accepts a single Scenario / scenario ID or a sequence of them. For each
     ``(scenario, seed)`` pair, draw a single parent bank and keep the held-out
-    rows fixed. Source sampling gives exact, nested fit sizes; legacy_balanced
-    replays the class-balanced draws used in earlier experiments. Set ``bank_n``
+    rows fixed. Each fit size uses a prefix of one sampled order. Set ``bank_n``
     to a fixed capacity to retain the same data across changes to the size grid.
     """
     from fusionbench.scenarios.base import Scenario
@@ -94,21 +90,21 @@ def sample_efficiency_sweep(
         for seed in seeds:
             bank = sc.build(n_per_split=bank_n, seed=seed)
             for fit_n in fit_sizes:
-                dd = sample_efficiency_bank(
-                    bank, fit_n=fit_n, test_n=test_n, seed=seed, sampling=sampling
-                )
+                dd = sample_efficiency_bank(bank, fit_n=fit_n, test_n=test_n, seed=seed)
                 df = evaluate_dataset(dd, methods)
                 df["fit_n"] = len(dd.fit_y)
                 df["requested_fit_n"] = fit_n
                 df["test_n"] = len(dd.test_y)
                 df["bank_n"] = bank_n
-                df["sampling"] = sampling
+                df["sampling"] = "source"
                 df["data_seed"] = int(seed)
                 frames.append(df)
     return pd.concat(frames, ignore_index=True)
 
 
-def optimism_sweep(scenario, methods, *, deltas, n_per_split=50_000, seed=0) -> pd.DataFrame:
+def optimism_sweep(
+    scenario, methods, *, deltas, n_per_split=50_000, seed=0
+) -> pd.DataFrame:
     """Vary validation optimism (verification gap); test split stays clean."""
     ds = scenario.build(n_per_split=n_per_split, seed=seed)
     frames = []
@@ -120,8 +116,9 @@ def optimism_sweep(scenario, methods, *, deltas, n_per_split=50_000, seed=0) -> 
     return pd.concat(frames, ignore_index=True)
 
 
-def competence_sweep(scenario_cls, methods, *, accuracies, n_per_split=50_000, seed=0,
-                     **fixed_knobs) -> pd.DataFrame:
+def competence_sweep(
+    scenario_cls, methods, *, accuracies, n_per_split=50_000, seed=0, **fixed_knobs
+) -> pd.DataFrame:
     frames = []
     for acc in accuracies:
         try:
@@ -131,7 +128,9 @@ def competence_sweep(scenario_cls, methods, *, accuracies, n_per_split=50_000, s
                 f"{scenario_cls.__name__} has no 'accuracy' knob; competence sweep "
                 "unsupported for this scenario."
             )
-        df = evaluate_dataset(scenario.build(n_per_split=n_per_split, seed=seed), methods)
+        df = evaluate_dataset(
+            scenario.build(n_per_split=n_per_split, seed=seed), methods
+        )
         df["accuracy"] = acc
         frames.append(df)
     return pd.concat(frames, ignore_index=True)
@@ -165,43 +164,40 @@ def save_sweep(df: pd.DataFrame, axis: str, out_dir, title: str = "") -> None:
     df.to_csv(out / "sweep_raw.csv", index=False)
     table = sweep_table(df, axis)
     table.to_csv(out / f"sweep_by_{axis}.csv")
-    try:
-        import matplotlib
+    import matplotlib
 
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        if isinstance(table.index, pd.MultiIndex):
-            levels = table.index.get_level_values(0).unique().tolist()
-            fig, axes = plt.subplots(
-                1, len(levels), figsize=(6.2 * len(levels), 4.6), sharey=True
-            )
-            if len(levels) == 1:
-                axes = [axes]
-            for ax, level in zip(axes, levels, strict=True):
-                sub = table.loc[level]
-                sub.plot(marker="o", ax=ax)
-                ax.set_xlabel(axis)
-                ax.set_ylabel("test primary metric")
-                ax.set_title(f"{title or axis} (label_noise={level})")
-                if axis == "fit_n":
-                    ax.set_xscale("log")
-                ax.grid(True, alpha=0.3)
-                ax.legend(fontsize=7, ncol=2)
-            fig.tight_layout()
-            fig.savefig(out / f"sweep_by_{axis}.png", dpi=120)
-            plt.close(fig)
-        else:
-            ax = table.plot(marker="o", figsize=(8, 5))
+    if isinstance(table.index, pd.MultiIndex):
+        levels = table.index.get_level_values(0).unique().tolist()
+        fig, axes = plt.subplots(
+            1, len(levels), figsize=(6.2 * len(levels), 4.6), sharey=True
+        )
+        if len(levels) == 1:
+            axes = [axes]
+        for ax, level in zip(axes, levels, strict=True):
+            sub = table.loc[level]
+            sub.plot(marker="o", ax=ax)
             ax.set_xlabel(axis)
             ax.set_ylabel("test primary metric")
-            ax.set_title(title or f"sweep over {axis}")
+            ax.set_title(f"{title or axis} (label_noise={level})")
             if axis == "fit_n":
                 ax.set_xscale("log")
             ax.grid(True, alpha=0.3)
             ax.legend(fontsize=7, ncol=2)
-            plt.tight_layout()
-            plt.savefig(out / f"sweep_by_{axis}.png", dpi=120)
-            plt.close()
-    except Exception:
-        pass
+        fig.tight_layout()
+        fig.savefig(out / f"sweep_by_{axis}.png", dpi=120)
+        plt.close(fig)
+    else:
+        ax = table.plot(marker="o", figsize=(8, 5))
+        ax.set_xlabel(axis)
+        ax.set_ylabel("test primary metric")
+        ax.set_title(title or f"sweep over {axis}")
+        if axis == "fit_n":
+            ax.set_xscale("log")
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize=7, ncol=2)
+        plt.tight_layout()
+        plt.savefig(out / f"sweep_by_{axis}.png", dpi=120)
+        plt.close()

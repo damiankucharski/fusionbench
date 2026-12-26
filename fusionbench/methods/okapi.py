@@ -337,9 +337,8 @@ class OKAPIMethod(Method):
 class OkapiIslandsMethod(Method):
     """Explicit OKAPI 2.1 heterogeneous island adapter (Brier + DOF Pareto + 1-SE).
 
-    Kept separate from :class:`OKAPIMethod` (``"okapi"``) so historical single
-    population comparisons remain reproducible while OKAPI 2.1 island runs carry
-    their own method identifier, explicit objective, evaluation count, and selector.
+    Use this adapter to compare specialized islands with the single population
+    in :class:`OKAPIMethod`. Reports include the objective, selector and per-island cost.
     """
 
     name = "okapi_islands"

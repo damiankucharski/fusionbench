@@ -5,39 +5,24 @@ import pytest
 
 from fusionbench import generate_dataset, get_scenario, load_reference_dataset
 from fusionbench.eval.transfer_grid import STREAMS, iter_test_conditions
-from fusionbench.scenarios.registry import STANDARD_V4_SCENARIOS, STANDARD_V5_SCENARIOS
 from fusionbench.transfer import load_preset
 
 ID = "rare_shortcut_noise"
 
 
-def test_standard_v5_appends_two_seed_slots_to_immutable_v4():
-    old = load_preset("standard-v4")
-    new = load_preset("standard-v5")
-    assert list(STANDARD_V4_SCENARIOS) == list(old["scenarios"])
-    assert list(STANDARD_V5_SCENARIOS) == [
-        *STANDARD_V4_SCENARIOS,
-        ID,
-        "stratified_pool",
-    ]
-    assert list(new["scenarios"]) == list(STANDARD_V5_SCENARIOS)
-    assert new == {
-        **old,
-        "scenarios": {
-            **old["scenarios"],
-            ID: {"seed_slot": 25},
-            "stratified_pool": {"seed_slot": 26},
-        },
-    }
+def test_stratified_scenarios_have_distinct_seed_slots():
+    scenarios = load_preset("standard")["scenarios"]
+    assert scenarios[ID] == {"seed_slot": 25}
+    assert scenarios["stratified_pool"] == {"seed_slot": 26}
 
 
 @pytest.mark.parametrize(
     "scenario_id, group", [(ID, "region"), ("stratified_pool", "high_amplitude")]
 )
-def test_offline_v5_bank_matches_public_split_generator(scenario_id, group):
+def test_offline_bank_matches_public_split_generator(scenario_id, group):
     saved = load_reference_dataset(scenario_id)
     current = generate_dataset(scenario_id, n_per_split=128, seed=1729)
-    assert saved.meta["reference_bank"] == "reference-v5"
+    assert saved.meta["reference_bank"] == "reference-v8"
     assert saved.meta["evaluation_groups"] == current.meta["evaluation_groups"]
     assert set(saved.meta["evaluation_groups"]["test"]) == {group}
     assert saved.model_ids == current.model_ids

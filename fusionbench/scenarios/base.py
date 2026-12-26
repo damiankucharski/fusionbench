@@ -33,15 +33,6 @@ class Scenario(ABC):
     evaluation_group_fields: ClassVar[tuple[str, ...]] = ()
     _registry_metadata: dict | None = None
 
-    def __init_subclass__(cls, **kwargs):
-        super().__init_subclass__(**kwargs)
-        # Give each override both spellings at the class that defines it.
-        # Inherited methods and super() then follow Python's ordinary MRO.
-        if "sample" in cls.__dict__ and "_generate" not in cls.__dict__:
-            cls._generate = cls.sample
-        elif "_generate" in cls.__dict__ and "sample" not in cls.__dict__:
-            cls.sample = cls._generate
-
     def __init__(self, name: str | None = None, **knobs):
         self.knobs = knobs
         self.name = name or self.default_name(**knobs)
@@ -71,8 +62,6 @@ class Scenario(ABC):
         holds optional oracle inputs and may be empty.
         """
         raise NotImplementedError
-
-    _generate = sample
 
     def sample_split(self, n: int, rng: np.random.Generator, split: str):
         """Draw a named domain. Ordinary scenarios share a law across splits."""

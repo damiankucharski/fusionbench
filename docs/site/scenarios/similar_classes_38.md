@@ -72,6 +72,6 @@ for label, ds in [("Default", default_bank), ("Private confusions per model (dev
     - **Default tensor shape:** `(n_per_split, 3, 10)` · primary metric `brier`
     - **Column identifiers (`model_ids`):** `provider_0`, `provider_1`, `provider_2`
     - **Taxonomy tags:** group `error_dependence` · Operational stress.
-    - **Packaged offline reference:** `load_reference_dataset("similar_classes_38")` (128 fit / 128 test rows, seed `1729`, archive `reference-v2` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("similar_classes_38")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/shared_confusion_panel.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/shared_confusion_panel.py)
 

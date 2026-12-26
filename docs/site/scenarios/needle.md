@@ -76,6 +76,6 @@ for label, ds in [("Default", default_bank), ("Compact pool of 10 models (n_bad=
     - **Default tensor shape:** `(n_per_split, 100, 2)` · primary metric `macro_f1`
     - **Column identifiers (`model_ids`):** `good0`, `good1`, `good2`, `bad0`, `bad1`, `bad2`, `bad3`, `bad4`, …, `bad96`
     - **Taxonomy tags:** group `pool_selection` · Operational stress.
-    - **Packaged offline reference:** `load_reference_dataset("needle")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("needle")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/committee.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/committee.py)
 

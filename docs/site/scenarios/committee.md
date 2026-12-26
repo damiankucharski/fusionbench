@@ -79,6 +79,6 @@ for label, ds in [("Default", default_bank), ("Two models (k=2)", variant_bank)]
     - **Default tensor shape:** `(n_per_split, 10, 2)` · primary metric `macro_f1`
     - **Column identifiers (`model_ids`):** `m0`, `m1`, `m2`, `m3`, `m4`, `m5`, `m6`, `m7`, …, `m9`
     - **Taxonomy tags:** group `evidence_calibration` · Capability probe, Reference control.
-    - **Packaged offline reference:** `load_reference_dataset("committee")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("committee")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/committee.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/committee.py)
 

@@ -133,7 +133,7 @@ sweep generates a single parent bank. A run with 64 and 256 fit rows uses the fi
 and the first 256 rows of **one sampled fit order**. The first 64 examples are
 identical, down to their order, and both points use exactly the same test examples.
 
-The default `sampling="source"` selects examples from the parent bank as follows.
+The sampler selects examples from the parent bank as follows.
 
 | Scenario | What a fit size of 64 means |
 | --- | --- |
@@ -164,14 +164,6 @@ the largest requested fit or test size sets the parent capacity. Increasing it
 regenerates both original splits. With source sampling, the rows, labels,
 oracles and evaluation-group IDs travel together whenever either split is sampled.
 
-For historical curves, use `--sampling legacy_balanced` and the original parent size
-and seed. This reproduces the old fit rows and test order. The old policy allocated
-an equal quota to each observed class at each fit size. At a requested size of 64
-with nine available classes, it could fit on 63 rows, and its fit rows across sizes
-need not be nested. Read `requested_fit_n` and `fit_n` in `sweep_raw.csv` for the
-requested and actual counts under either policy. Historical replay retains the
-original behavior of omitting the fit oracle after class-balanced selection.
-
 ## Optional OKAPI Integration
 
 From a FusionBench checkout, install the optional `okapi` group to use the
@@ -192,7 +184,7 @@ installed method fails during a run, the CLI saves the partial report and
 exits with a nonzero status. Check the `error` column in `results.csv`
 for the affected scenarios and methods.
 
-Two adapters are registered so historical and 2.1 island runs remain distinguishable:
+Two adapters are registered for comparing single-population and island searches.
 
 - `--methods okapi`: classic single population `Okapi` baseline (`max_fit` selector).
 - `--methods okapi_islands`: OKAPI 2.1 `HeterogeneousIslandOkapi` preset with Brier training, DOF Pareto archive, and paired 1-SE selection.

@@ -82,15 +82,7 @@ def test_observed_posterior_matches_independent_exhaustive_enumeration(
 
 
 def test_transfer_endpoint_seed_slots_and_offline_bank():
-    previous = load_preset("standard-v3")
-    current = load_preset("standard-v4")
-    assert list(current["scenarios"]) == [*previous["scenarios"], "cloned_shortcut"]
-    assert current["scenarios"]["cloned_shortcut"] == {"seed_slot": 24}
-    assert {
-        **previous,
-        "scenarios": {**previous["scenarios"], "cloned_shortcut": {"seed_slot": 24}},
-    } == current
-    assert list(load_preset("standard")["scenarios"])[:25] == list(current["scenarios"])
+    assert load_preset("standard")["scenarios"]["cloned_shortcut"] == {"seed_slot": 24}
     sc = get_scenario("cloned_shortcut")
     conditions = list(
         iter_test_conditions(
@@ -108,7 +100,7 @@ def test_transfer_endpoint_seed_slots_and_offline_bank():
         np.testing.assert_array_equal(y, labels)
     frozen = load_reference_dataset("cloned_shortcut")
     live = generate_dataset("cloned_shortcut", n_per_split=128, seed=1729)
-    assert frozen.meta["reference_bank"] == "reference-v4"
+    assert frozen.meta["reference_bank"] == "reference-v8"
     assert frozen.meta["evaluation_groups"] == live.meta["evaluation_groups"]
     for suffix in ("preds", "oracle", "y"):
         for split in ("fit", "test"):

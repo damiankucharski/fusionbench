@@ -80,6 +80,6 @@ for label, ds in [("Default", default_bank), ("Stationary control (matched fit a
     - **Default tensor shape:** `(n_per_split, 4, 2)` · primary metric `brier`
     - **Column identifiers (`model_ids`):** `generalist`, `specialist`, `routing_cue`, `shortcut`
     - **Taxonomy tags:** group `transfer_shift` · Operational stress.
-    - **Packaged offline reference:** `load_reference_dataset("rare_shortcut_noise")` (128 fit / 128 test rows, seed `1729`, archive `reference-v5` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("rare_shortcut_noise")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/rare_shortcut_noise.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/rare_shortcut_noise.py)
 

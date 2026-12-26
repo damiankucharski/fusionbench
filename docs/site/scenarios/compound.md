@@ -83,6 +83,6 @@ for label, ds in [("Default", default_bank), ("Rare rescue cases (decisive_fract
     - **Default tensor shape:** `(n_per_split, 9, 2)` · primary metric `macro_f1`
     - **Column identifiers (`model_ids`):** `core0`, `core1`, `core2`, `rescue0`, `rescue1`, `rescue2`, `safe0`, `safe1`, …, `safe2`
     - **Taxonomy tags:** group `structured_rules` · Capability probe.
-    - **Packaged offline reference:** `load_reference_dataset("compound")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("compound")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/gates.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/gates.py)
 

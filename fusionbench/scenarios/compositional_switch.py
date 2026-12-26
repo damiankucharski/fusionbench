@@ -97,7 +97,7 @@ class CompositionalSwitch(Scenario):
             corner_rows,
         )
 
-    def _generate(self, n, rng):
+    def sample(self, n, rng):
         sample = self.draw(n, rng)
         return sample.preds, sample.labels(self.law), {}
 

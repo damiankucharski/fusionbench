@@ -82,6 +82,6 @@ for label, ds in [("Default", default_bank), ("Rare second pathway (decisive_fra
     - **Default tensor shape:** `(n_per_split, 12, 2)` · primary metric `macro_f1`
     - **Column identifiers (`model_ids`):** `a_d0`, `a_d1`, `a_d2`, `b_d0`, `b_d1`, `b_d2`, `c_d0`, `c_d1`, …, `d_d2`
     - **Taxonomy tags:** group `structured_rules` · Capability probe.
-    - **Packaged offline reference:** `load_reference_dataset("two_pathways")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("two_pathways")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/gates.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/gates.py)
 

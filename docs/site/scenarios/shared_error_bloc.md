@@ -79,6 +79,6 @@ for label, ds in [("Default", default_bank), ("Small bloc of two models (bloc_si
     - **Default tensor shape:** `(n_per_split, 8, 2)` · primary metric `brier`
     - **Column identifiers (`model_ids`):** `provider_0`, `provider_1`, `provider_2`, `provider_3`, `provider_4`, `provider_5`, `provider_6`, `provider_7`
     - **Taxonomy tags:** group `grouped_sampling` · Operational stress.
-    - **Packaged offline reference:** `load_reference_dataset("shared_error_bloc")` (128 fit / 128 test rows, seed `1729`, archive `reference-v6` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("shared_error_bloc")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/grouped_rare_event.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/grouped_rare_event.py)
 

@@ -10,24 +10,26 @@ import numpy as np
 import pytest
 
 from fusionbench import reference
-from fusionbench.scenarios.registry import SCENARIOS
+from fusionbench.scenarios.registry import SCENARIOS, STANDARD_SCENARIOS
 from fusionbench.store import _read_dataset_dir
 
-DATA = files("fusionbench").joinpath("data", "reference-v1")
+DATA = files("fusionbench").joinpath("data", "reference-v8")
 
 
-def test_frozen_banks_cover_the_v1_suite_and_match_generators():
+def test_frozen_banks_cover_the_standard_suite_and_match_generators():
     spec = json.loads(DATA.joinpath("manifest.json").read_text())
     assert spec["n_per_split"] == 128 and spec["seed"] == 1729
-    assert len(spec["banks"]) == 19
+    assert len(spec["banks"]) == 36
+    assert set(spec["banks"]) == set(STANDARD_SCENARIOS)
     for scenario_id, digest in spec["banks"].items():
         frozen = reference.load_reference_dataset(scenario_id)
         live = SCENARIOS[scenario_id]().build(n_per_split=128, seed=1729)
         assert frozen.model_ids == live.model_ids
         assert frozen.task == live.task
+        assert frozen.meta.get("oracle_n_models") == live.meta.get("oracle_n_models")
         assert frozen.meta["scenario_id"] == scenario_id
         assert frozen.meta["reference_sha256"] == digest
-        assert frozen.meta["reference_bank"] == "reference-v1"
+        assert frozen.meta["reference_bank"] == "reference-v8"
         for split in ("fit", "test"):
             y = getattr(frozen, f"{split}_y")
             assert y.dtype == np.int64
@@ -55,7 +57,7 @@ def test_unknown_id_does_not_resolve_a_path():
     ],
 )
 def test_reference_rejects_modified_bytes(tmp_path, monkeypatch, filename, error):
-    bank_root = tmp_path / "data" / "reference-v1"
+    bank_root = tmp_path / "data" / "reference-v8"
     bank_root.mkdir(parents=True)
     (bank_root / "manifest.json").write_bytes(
         DATA.joinpath("manifest.json").read_bytes()
@@ -79,7 +81,7 @@ def test_reference_bank_for_similar_classes_matches_live_draw():
 
     frozen = reference.load_reference_dataset("similar_classes_38")
     live = generate_dataset("similar_classes_38", n_per_split=128, seed=1729)
-    assert frozen.meta["reference_bank"] == "reference-v2"
+    assert frozen.meta["reference_bank"] == "reference-v8"
     for split in ("fit", "test"):
         np.testing.assert_array_equal(
             getattr(frozen, split + "_y"), getattr(live, split + "_y")
@@ -99,12 +101,12 @@ def test_reference_bank_for_similar_classes_matches_live_draw():
         "selective_fallback",
     ],
 )
-def test_v3_bank_reproduces_live_data_and_observed_oracle(scenario_id):
+def test_reference_bank_reproduces_live_data_and_observed_oracle(scenario_id):
     from fusionbench import generate_dataset
 
     frozen = reference.load_reference_dataset(scenario_id)
     live = generate_dataset(scenario_id, n_per_split=128, seed=1729)
-    assert frozen.meta["reference_bank"] == "reference-v3"
+    assert frozen.meta["reference_bank"] == "reference-v8"
     for split in ("fit", "test"):
         for suffix in ("preds", "oracle", "y"):
             array = getattr(frozen, f"{split}_{suffix}")

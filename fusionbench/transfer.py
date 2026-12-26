@@ -33,13 +33,6 @@ PRESETS = (
     "smoke",
     "smoke-v1",
     "standard",
-    "standard-v1",
-    "standard-v2",
-    "standard-v3",
-    "standard-v4",
-    "standard-v5",
-    "standard-v6",
-    "standard-v7",
     "standard-v8",
 )
 CONFIG_KEYS = {

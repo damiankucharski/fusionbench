@@ -51,7 +51,7 @@ def _filters(parser):
     source = parser.add_mutually_exclusive_group()
     source.add_argument(
         "--suite",
-        choices=("standard-v8", "standard-v7", "standard-v6", "smoke"),
+        choices=("standard-v8", "smoke"),
         help="select a complete versioned panel",
     )
     source.add_argument("--scenarios", nargs="*", help="registered scenario IDs")
@@ -80,14 +80,6 @@ def _weights(args, *, discovery=False):
         from fusionbench.transfer import load_preset
 
         names = list(load_preset("smoke")["scenarios"])
-    elif args.suite == "standard-v6":
-        from fusionbench.scenarios.registry import STANDARD_V6_SCENARIOS
-
-        names = list(STANDARD_V6_SCENARIOS)
-    elif args.suite == "standard-v7":
-        from fusionbench.scenarios.registry import STANDARD_V7_SCENARIOS
-
-        names = list(STANDARD_V7_SCENARIOS)
     elif args.suite == "standard-v8":
         from fusionbench.scenarios.registry import STANDARD_V8_SCENARIOS
 
@@ -221,13 +213,14 @@ def cmd_sweep(args):
             test_n=args.n,
             seeds=seeds,
             bank_n=args.bank_n,
-            sampling=args.sampling,
         )
         save_sweep(df, "fit_n", args.out, title=f"{args.scenario}: sample-efficiency sweep")
         print(sweep_table(df, "fit_n").round(4).to_string())
     elif args.kind == "reliability":
         sc = SCENARIOS[args.scenario]()
-        fit_ns = args.fit_ns or [50_000, 5_000, 1_000, 300, 100]
+        fit_ns = args.fit_ns or [
+            args.n, *(size for size in (5_000, 1_000, 300, 100) if size < args.n)
+        ]
         noises = args.noises or [0.0]
         df = reliability_sweep(
             sc,
@@ -422,10 +415,6 @@ def main(argv=None):
     s.add_argument(
         "--bank-n", type=int,
         help="parent rows per split for sample_efficiency (at least max(fit sizes, test size))",
-    )
-    s.add_argument(
-        "--sampling", choices=["source", "legacy_balanced"], default="source",
-        help="sample_efficiency fit design (default: source; legacy_balanced replays old curves)",
     )
     s.add_argument("--noises", type=float, nargs="*")
     s.add_argument("--accuracies", type=float, nargs="*")

@@ -8,7 +8,7 @@ import pytest
 
 from fusionbench import generate_dataset, get_scenario, list_scenarios, load_dataset
 from fusionbench.cli import main
-from fusionbench.scenarios.registry import STANDARD_V1_SCENARIOS
+from fusionbench.scenarios.registry import STANDARD_SCENARIOS
 from fusionbench.transfer import load_preset
 
 PANEL = "multiclass_provider_panel"
@@ -98,13 +98,13 @@ def test_shared_error_extremes_and_anonymous_provider_ids():
         assert not np.array_equal(private[:, 0], private[:, j])
 
 
-def test_registry_cli_and_frozen_v1_inventories(tmp_path):
-    assert PANEL in list_scenarios() and PANEL not in STANDARD_V1_SCENARIOS
-    source = files("fusionbench").joinpath("data", "reference-v1", "manifest.json")
+def test_registry_cli_and_reference_inventories(tmp_path):
+    assert PANEL in list_scenarios() and PANEL not in STANDARD_SCENARIOS
+    source = files("fusionbench").joinpath("data", "reference-v8", "manifest.json")
     archived = json.loads(source.read_bytes())["banks"]
-    assert len(archived) == 19 and set(archived) == set(STANDARD_V1_SCENARIOS)
-    assert tuple(load_preset("standard-v1")["scenarios"]) == tuple(
-        STANDARD_V1_SCENARIOS
+    assert len(archived) == 36 and set(archived) == set(STANDARD_SCENARIOS)
+    assert tuple(load_preset("standard-v8")["scenarios"]) == tuple(
+        STANDARD_SCENARIOS
     )
     main(
         [

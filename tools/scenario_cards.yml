@@ -32,7 +32,6 @@ parameters:
   law: Conditional label rule, either `"composition"` (min/max formula) or `"logit"` (additive logit control) on identical inputs.
   corner_probability: Probability in [0, 1] of drawing from extreme corner scores rather than the interior grid.
   temperature_range: Exponent in [0, 1] applied to the evenly spaced logit multipliers on [0.5, 2.5]. Setting 0.0 yields calibrated models.
-  oracle_version: Oracle inversion version. `"v1"` preserves published reference v1 early clipping when `temperature_range=1.0`; `"v2"` inverts temperature before handling detector clipping limits for every `temperature_range`.
   deviation_mix: Probability in [0, 1] that a confused prediction uses a destination class specific to that model rather than the shared confusion matrix.
   region_prevalence: Probability in [0, 1] that an instance lies in the active region of the specialist.
   specialist_gain: Accuracy advantage of the specialist above 0.5 inside its active region, in [0, 0.5].
@@ -166,7 +165,7 @@ scenarios:
       q^\star(\mathbf{p}) = \sigma\!\left(\sum_{m=1}^{K} \frac{\operatorname{logit}(p_m)}{\kappa_m}\right),
       $$
 
-      with exact tail-censored likelihood ratios at the numerical clipping boundary whenever $\gamma < 1$. While `miscalibration` declares `log_loss` as its primary metric in metadata, the diagnostic profile below reports Brier loss for consistency across the catalog.
+      with exact tail-censored likelihood ratios at the numerical clipping boundary for every temperature setting. While `miscalibration` declares `log_loss` as its primary metric in metadata, the diagnostic profile below reports Brier loss for consistency across the catalog.
     oracle_kind: exact
     primary_knobs: ["temperature_range", "k"]
     intervention_note: >

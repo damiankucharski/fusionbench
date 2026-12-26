@@ -73,6 +73,6 @@ for label, ds in [("Default", default_bank), ("No reversal on test (test_reversa
     - **Default tensor shape:** `(n_per_split, 8, 2)` · primary metric `brier`
     - **Column identifiers (`model_ids`):** `stable_0`, `stable_1`, `shortcut_0`, `shortcut_1`, `shortcut_2`, `shortcut_3`, `shortcut_4`, `shortcut_5`
     - **Taxonomy tags:** group `transfer_shift` · Operational stress.
-    - **Packaged offline reference:** `load_reference_dataset("cloned_shortcut")` (128 fit / 128 test rows, seed `1729`, archive `reference-v4` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("cloned_shortcut")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/cloned_shortcut.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/cloned_shortcut.py)
 

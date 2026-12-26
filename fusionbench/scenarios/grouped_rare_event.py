@@ -113,14 +113,6 @@ class GroupedRareEvent(Scenario):
         """Latent provider index at each anonymous output column, shared across splits."""
         return self._provider_order
 
-    def build(self, n_per_split=50_000, seed=0):
-        dataset = super().build(n_per_split=n_per_split, seed=seed)
-        # Original reference-v6 banks omit subsequently added optional controls.
-        for field in ("provider_order_seed", "provider_signal_slope"):
-            if field not in dataset.meta.get("parameters", {}):
-                dataset.meta.get("effective_parameters", {}).pop(field, None)
-        return dataset
-
     def model_ids(self):
         return [f"provider_{i}" for i in range(self.n_providers)]
 

@@ -44,7 +44,7 @@ class GatedExperts(Scenario):
     def model_ids(self):
         return ["selector", "expert_a", "expert_b"]
 
-    def _generate(self, n, rng):
+    def sample(self, n, rng):
         z = rng.integers(0, 2, n)  # region
         y = rng.integers(0, 2, n)  # label (independent of region)
         r1 = rng.integers(0, 2, n)  # distractor target for inactive expert

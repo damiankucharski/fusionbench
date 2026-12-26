@@ -48,7 +48,7 @@ from fusionbench.scenarios.stratified_pool import StratifiedPool
 from fusionbench.scenarios.threshold_asymmetry import ThresholdAsymmetry
 from fusionbench.types import Dataset, _numpy_json
 
-STANDARD_V1_SCENARIOS = MappingProxyType(
+STANDARD_V8_SCENARIOS = MappingProxyType(
     {
         "committee": Committee,
         "deadweight": DeadWeight,
@@ -69,52 +69,21 @@ STANDARD_V1_SCENARIOS = MappingProxyType(
         "native_close_switch": NativeCloseSwitch,
         "miscalibration": Miscalibration,
         "multiclass_committee": MulticlassCommittee,
-    }
-)
-
-STANDARD_V2_SCENARIOS = MappingProxyType(
-    {**STANDARD_V1_SCENARIOS, "similar_classes_38": SimilarClasses38}
-)
-STANDARD_V3_SCENARIOS = MappingProxyType(
-    {
-        **STANDARD_V2_SCENARIOS,
+        "similar_classes_38": SimilarClasses38,
         "rare_specialist": RareSpecialist,
         "redundant_pool": RedundantPool,
         "environment_shortcut": EnvironmentShortcut,
         "selective_fallback": SelectiveFallback,
-    }
-)
-
-STANDARD_V4_SCENARIOS = MappingProxyType(
-    {**STANDARD_V3_SCENARIOS, "cloned_shortcut": ClonedShortcut}
-)
-STANDARD_V5_SCENARIOS = MappingProxyType(
-    {
-        **STANDARD_V4_SCENARIOS,
+        "cloned_shortcut": ClonedShortcut,
         "rare_shortcut_noise": RareShortcutNoise,
         "stratified_pool": StratifiedPool,
-    }
-)
-STANDARD_V6_SCENARIOS = MappingProxyType(
-    {
-        **STANDARD_V5_SCENARIOS,
         "grouped_rare_event": GroupedRareEvent,
         "shared_error_bloc": SharedErrorBloc,
         "rare_scene_specialist": RareSceneSpecialist,
-    }
-)
-STANDARD_V7_SCENARIOS = MappingProxyType(
-    {
-        **STANDARD_V6_SCENARIOS,
         "threshold_asymmetry": ThresholdAsymmetry,
         "prior_shift": PriorShift,
         "class_specialist": ClassSpecialist,
         "difficulty_correlation": DifficultyCorrelation,
-    }
-)
-STANDARD_V8_SCENARIOS = MappingProxyType(
-    {
-        **STANDARD_V7_SCENARIOS,
         "high_dim_multiclass": HighDimMulticlass,
         "noisy_fit_labels": NoisyFitLabels,
     }

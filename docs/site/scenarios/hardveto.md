@@ -85,6 +85,6 @@ for label, ds in [("Default", default_bank), ("Veto-heavy negatives (decisive_fr
     - **Default tensor shape:** `(n_per_split, 6, 2)` · primary metric `macro_f1`
     - **Column identifiers (`model_ids`):** `detect0`, `detect1`, `detect2`, `veto0`, `veto1`, `veto2`
     - **Taxonomy tags:** group `structured_rules` · Capability probe.
-    - **Packaged offline reference:** `load_reference_dataset("hardveto")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("hardveto")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/gates.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/gates.py)
 

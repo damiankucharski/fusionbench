@@ -13,23 +13,10 @@ from numbers import Integral
 
 import numpy as np
 
+from fusionbench.eval.sampling import _positive_size, sample_efficiency_bank
 from fusionbench.types import Dataset
 
 _LABEL_NOISE_STREAM_TAG = 0x4E015E
-
-
-def _stratified_subsample(y: np.ndarray, n: int, rng: np.random.Generator) -> np.ndarray:
-    """Indices of a class-stratified subsample of size ~n (kept for legacy replay)."""
-    classes = np.unique(y)
-    per = max(1, n // len(classes))
-    idx = []
-    for c in classes:
-        pool = np.where(y == c)[0]
-        take = min(per, len(pool))
-        idx.append(rng.choice(pool, size=take, replace=False))
-    out = np.concatenate(idx)
-    rng.shuffle(out)
-    return out
 
 
 def add_optimism(ds: Dataset, *, delta_max: float = 0.3, seed: int = 0) -> Dataset:
@@ -49,38 +36,32 @@ def degrade_fit(
     fit_n: int | None = None,
     label_noise: float = 0.0,
     seed: int = 0,
-    sampling: str = "source",
 ) -> Dataset:
     """Return a copy of ``ds`` with a degraded fit split (test left intact).
 
-    Uses ``sample_efficiency_bank`` so source prevalence, exact requested sizes,
-    scene boundaries, and per-row metadata remain aligned under ``sampling="source"``
-    (default). Pass ``sampling="legacy_balanced"`` to replay older class-balanced draws.
+    Sample rows and their group metadata together using the source design.
     Label noise is drawn from an independent ``SeedSequence`` stream decoupled from
     both scenario generation and row selection.
     """
-    from fusionbench.eval.sampling import sample_efficiency_bank
-
-    if sampling not in ("source", "legacy_balanced"):
-        raise ValueError(f"Unknown sampling policy: {sampling!r}")
     if isinstance(seed, (bool, np.bool_)) or not isinstance(seed, Integral) or seed < 0:
         raise ValueError("seed must be a nonnegative integer")
     if not (0.0 <= label_noise <= 1.0) or not np.isfinite(label_noise):
         raise ValueError("label_noise must lie in [0, 1]")
     seed = int(seed)
 
+    if fit_n is not None:
+        fit_n = _positive_size("fit_n", fit_n, len(ds.fit_y))
     if fit_n is not None and fit_n < len(ds.fit_y):
         work = sample_efficiency_bank(
             ds,
             fit_n=fit_n,
             test_n=len(ds.test_y),
             seed=seed,
-            sampling=sampling,
         )
     else:
         meta = dict(ds.meta)
         meta["sampling"] = {
-            "policy": sampling,
+            "policy": "source",
             "seed": seed,
             "requested_fit_n": len(ds.fit_y) if fit_n is None else int(fit_n),
             "fit_n": len(ds.fit_y),

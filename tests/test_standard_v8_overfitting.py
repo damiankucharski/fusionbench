@@ -15,14 +15,9 @@ V8_NEW = ("high_dim_multiclass", "noisy_fit_labels")
 
 
 @pytest.mark.parametrize("scenario_id", V8_NEW)
-def test_version_eight_appends_two_slots_and_bundles_reference_banks(scenario_id):
-    v7 = load_preset("standard-v7")
-    v8 = load_preset("standard-v8")
-    assert len(v7["scenarios"]) == 34
-    new = {key: {"seed_slot": idx} for idx, key in enumerate(V8_NEW, start=34)}
-    assert v8 == {**v7, "scenarios": {**v7["scenarios"], **new}}
-    assert load_preset("standard") == v8
-
+def test_standard_seed_slot_and_reference_bank(scenario_id):
+    slot = 34 + V8_NEW.index(scenario_id)
+    assert load_preset("standard")["scenarios"][scenario_id] == {"seed_slot": slot}
     live = generate_dataset(scenario_id, seed=1729, n_per_split=128)
     frozen = load_reference_dataset(scenario_id)
     assert frozen.meta["reference_bank"] == "reference-v8"

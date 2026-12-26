@@ -1,4 +1,4 @@
-"""Contracts, controls, exact oracles, and reference-v7 banks for standard-v7 scenarios."""
+"""Contracts, controls, exact oracles, and reference-v8 banks for calibration and shift scenarios."""
 
 import numpy as np
 import pytest
@@ -6,7 +6,6 @@ from scipy.special import expit, softmax
 
 from fusionbench import (
     generate_dataset,
-    get_scenario,
     load_reference_dataset,
 )
 from fusionbench.eval.runner import evaluate_dataset
@@ -25,17 +24,12 @@ V7_NEW = (
 
 
 @pytest.mark.parametrize("scenario_id", V7_NEW)
-def test_version_seven_appends_four_slots_and_bundles_reference_banks(scenario_id):
-    v6 = load_preset("standard-v6")
-    v7 = load_preset("standard-v7")
-    assert len(v6["scenarios"]) == 30
-    new = {key: {"seed_slot": idx} for idx, key in enumerate(V7_NEW, start=30)}
-    assert v7 == {**v6, "scenarios": {**v6["scenarios"], **new}}
-    assert load_preset("standard-v7") == v7
-
+def test_standard_seed_slot_and_reference_bank(scenario_id):
+    slot = 30 + V7_NEW.index(scenario_id)
+    assert load_preset("standard")["scenarios"][scenario_id] == {"seed_slot": slot}
     live = generate_dataset(scenario_id, seed=1729, n_per_split=128)
     frozen = load_reference_dataset(scenario_id)
-    assert frozen.meta["reference_bank"] == "reference-v7"
+    assert frozen.meta["reference_bank"] == "reference-v8"
     for split in ("fit", "test"):
         np.testing.assert_array_equal(
             getattr(frozen, f"{split}_y"), getattr(live, f"{split}_y")

@@ -80,6 +80,6 @@ for label, ds in [("Default", default_bank), ("Fault-free control (fault_rate=0.
     - **Default tensor shape:** `(n_per_split, 7, 2)` · primary metric `brier`
     - **Column identifiers (`model_ids`):** `unstable`, `stable_1`, `stable_2`, `stable_3`, `stable_4`, `stable_5`, `stable_6`
     - **Taxonomy tags:** group `error_dependence` · Operational stress.
-    - **Packaged offline reference:** `load_reference_dataset("polarity_fault")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("polarity_fault")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/polarity.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/polarity.py)
 

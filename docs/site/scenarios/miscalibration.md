@@ -33,7 +33,7 @@ $$
 q^\star(\mathbf{p}) = \sigma\!\left(\sum_{m=1}^{K} \frac{\operatorname{logit}(p_m)}{\kappa_m}\right),
 $$
 
-with exact tail-censored likelihood ratios at the numerical clipping boundary whenever $\gamma < 1$. While `miscalibration` declares `log_loss` as its primary metric in metadata, the diagnostic profile below reports Brier loss for consistency across the catalog.
+with exact tail-censored likelihood ratios at the numerical clipping boundary for every temperature setting. While `miscalibration` declares `log_loss` as its primary metric in metadata, the diagnostic profile below reports Brier loss for consistency across the catalog.
 
 ## Diagnostic Profile
 
@@ -77,13 +77,12 @@ for label, ds in [("Default", default_bank), ("Calibrated control (temperature_r
 | `temperature_range` | `1.0` | **Primary** | Exponent in [0, 1] applied to the evenly spaced logit multipliers on [0.5, 2.5]. Setting 0.0 yields calibrated models. |
 | `k` | `6` | **Primary** | Number of base models in the pool (positive integer). |
 | `accuracy` | `0.78` | Secondary | Target classification accuracy of each base detector on the binary condition it observes. |
-| `oracle_version` | `'v1'` | Secondary | Oracle inversion version. `"v1"` preserves published reference v1 early clipping when `temperature_range=1.0`; `"v2"` inverts temperature before handling detector clipping limits for every `temperature_range`. |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `miscalibration`
     - **Default tensor shape:** `(n_per_split, 6, 2)` · primary metric `log_loss`
     - **Column identifiers (`model_ids`):** `m0`, `m1`, `m2`, `m3`, `m4`, `m5`
     - **Taxonomy tags:** group `evidence_calibration` · Operational stress.
-    - **Packaged offline reference:** `load_reference_dataset("miscalibration")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("miscalibration")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/calibration.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/calibration.py)
 

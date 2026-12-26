@@ -80,6 +80,6 @@ for label, ds in [("Default", default_bank), ("Clean pool (n_bad=0)", variant_ba
     - **Default tensor shape:** `(n_per_split, 10, 2)` · primary metric `macro_f1`
     - **Column identifiers (`model_ids`):** `good0`, `good1`, `good2`, `good3`, `bad0`, `bad1`, `bad2`, `bad3`, …, `bad5`
     - **Taxonomy tags:** group `pool_selection` · Operational stress.
-    - **Packaged offline reference:** `load_reference_dataset("deadweight")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("deadweight")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/committee.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/committee.py)
 

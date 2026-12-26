@@ -157,7 +157,7 @@ class _GateScenario(Scenario):
         selected = ranks < pattern[:, None]
         return (selected if self._positive_eligible else ~selected).astype(int).T
 
-    def _generate(self, n, rng):
+    def sample(self, n, rng):
         bits = self._conditions(n, rng)
         y, decisive = self._outcomes(bits)
         cols = []
@@ -388,7 +388,7 @@ class Parity(Scenario):
     def model_ids(self):
         return [f"c{j}_d{i}" for j in range(2) for i in range(self.rep)]
 
-    def _generate(self, n, rng):
+    def sample(self, n, rng):
         c1 = rng.integers(0, 2, n)
         c2 = rng.integers(0, 2, n)
         y = (c1 ^ c2).astype(int)

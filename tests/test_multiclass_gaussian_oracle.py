@@ -42,7 +42,7 @@ def density_reference(p, accuracy, rho):
     ],
 )
 def test_public_oracle_matches_density_in_observed_coordinates(scenario, rho):
-    p, _, latent = scenario._generate(23, np.random.default_rng(701))
+    p, _, latent = scenario.sample(23, np.random.default_rng(701))
     q = scenario.bayes_oracle(p, latent)
     np.testing.assert_allclose(
         q, density_reference(p, scenario.accuracy, rho), atol=2e-13, rtol=1e-11

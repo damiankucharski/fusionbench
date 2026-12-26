@@ -84,6 +84,6 @@ for label, ds in [("Default", default_bank), ("Uninformative specialists (specia
     - **Default tensor shape:** `(n_per_split, 8, 6)` · primary metric `brier`
     - **Column identifiers (`model_ids`):** `generalist_0`, `generalist_1`, `specialist_0`, `specialist_1`, `specialist_2`, `specialist_3`, `specialist_4`, `specialist_5`
     - **Taxonomy tags:** group `context_routing` · Capability probe, Operational stress.
-    - **Packaged offline reference:** `load_reference_dataset("class_specialist")` (128 fit / 128 test rows, seed `1729`, archive `reference-v7` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("class_specialist")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/class_specialist.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/class_specialist.py)
 

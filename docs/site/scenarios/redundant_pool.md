@@ -85,6 +85,6 @@ for label, ds in [("Default", default_bank), ("Positive control enabled (one inf
     - **Default tensor shape:** `(n_per_split, 16, 2)` · primary metric `brier`
     - **Column identifiers (`model_ids`):** `model_0`, `model_1`, `model_2`, `model_3`, `model_4`, `model_5`, `model_6`, `model_7`, …, `model_15`
     - **Taxonomy tags:** group `pool_selection` · Operational stress, Reference control.
-    - **Packaged offline reference:** `load_reference_dataset("redundant_pool")` (128 fit / 128 test rows, seed `1729`, archive `reference-v3` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("redundant_pool")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/redundant_pool.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/redundant_pool.py)
 

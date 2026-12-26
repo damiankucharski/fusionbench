@@ -84,6 +84,6 @@ for label, ds in [("Default", default_bank), ("Zero bias calibrated control", va
     - **Default tensor shape:** `(n_per_split, 6, 2)` · primary metric `brier`
     - **Column identifiers (`model_ids`):** `model_0`, `model_1`, `model_2`, `model_3`, `model_4`, `model_5`
     - **Taxonomy tags:** group `evidence_calibration` · Operational stress.
-    - **Packaged offline reference:** `load_reference_dataset("threshold_asymmetry")` (128 fit / 128 test rows, seed `1729`, archive `reference-v7` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("threshold_asymmetry")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/threshold_asymmetry.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/threshold_asymmetry.py)
 

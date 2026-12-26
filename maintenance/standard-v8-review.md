@@ -1,11 +1,10 @@
 # FusionBench review for standard-v8
 
-These are open findings at [ca1696f](https://github.com/damiankucharski/fusionbench/commit/ca1696f053c0c1aee8e67a6fbfe7f6e0ffd0f3c0).
+These findings describe the implementation at [ca1696f](https://github.com/damiankucharski/fusionbench/commit/ca1696f053c0c1aee8e67a6fbfe7f6e0ffd0f3c0).
 The project suite passed 518 tests and the strict documentation build passed.
 The checks below ask whether a controlled intervention changes only what the
-reader thinks it changes. Start with F1–F3 before using reliability curves for
-method comparisons. Preserve the original raw tables and version any corrected
-protocol so published results remain reproducible.
+reader thinks it changes. The development suite now uses one source sampler and
+one corrected oracle. Rebuild the packaged samples when a generator changes.
 
 ## F1 · Label noise can erase an entire class
 
@@ -55,8 +54,8 @@ counts and cannot fill the rare class quota. [Metadata](../fusionbench/eval/degr
 is copied unchanged. `reliability_sweep` records the requested count.
 
 **Acceptance.** Share the source-preserving logic in
-[sample_efficiency_bank](../fusionbench/eval/sampling.py#L66-L82). Retain an
-explicit `legacy_balanced` replay path. Report requested and actual counts,
+[sample_efficiency_bank](../fusionbench/eval/sampling.py#L66-L82).
+Report requested and actual counts,
 class counts and the policy. Subset all per-row metadata with the same indices
 as the forecasts. Test alignment by value as well as length for grouped and
 stratified scenarios. A full held-out split should remain unchanged.
@@ -97,8 +96,8 @@ print(get_scenario("miscalibration").bayes_oracle(preds, {"ks": ks})[0, 1])
 The result is 0.186366 instead of 0.5. This is a constructed edge case.
 For a corrected version, invert temperature before handling detector clipping.
 Test cancellation at the default temperature and on either side of it.
-Preserve [reference-v1 compatibility](../tests/test_reference.py#L19-L42)
-and label the original oracle explicitly. Measure the effect on ordinary
+Check [packaged samples](../tests/test_reference.py) against the generator.
+Measure the effect on ordinary
 draws before drawing conclusions about rankings.
 
 **Empirical versus expected risk.** The [noisy_fit_labels caption](../docs/site/scenarios/noisy_fit_labels.md#L35)

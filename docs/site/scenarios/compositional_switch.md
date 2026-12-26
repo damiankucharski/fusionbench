@@ -79,6 +79,6 @@ for label, ds in [("Default", default_bank), ("Paired additive logit control (la
     - **Default tensor shape:** `(n_per_split, 6, 2)` · primary metric `brier`
     - **Column identifiers (`model_ids`):** `p0`, `p1`, `p2`, `p3`, `p4`, `p5`
     - **Taxonomy tags:** group `structured_rules` · Capability probe.
-    - **Packaged offline reference:** `load_reference_dataset("compositional_switch")` (128 fit / 128 test rows, seed `1729`, archive `reference-v1` — see [Reference Provenance](../reference-provenance.md)).
+    - **Packaged offline reference:** `load_reference_dataset("compositional_switch")` (128 fit / 128 test rows, seed `1729`, archive `reference-v8` — see [Reference Provenance](../reference-provenance.md)).
     - **Implementation:** [fusionbench/scenarios/compositional_switch.py](https://github.com/damiankucharski/fusionbench/blob/main/fusionbench/scenarios/compositional_switch.py)
 

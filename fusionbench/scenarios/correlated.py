@@ -56,7 +56,7 @@ class CorrelatedRedundancy(Scenario):
                     sigma[i, j] = self.corr
         return sigma
 
-    def _generate(self, n, rng):
+    def sample(self, n, rng):
         s = cal.acc_to_strength(self.accuracy)
         w = self.corr
         signal = (2.0 * rng.integers(0, 2, n) - 1.0) * s
@@ -115,7 +115,7 @@ class CalibratedSuppressor(Scenario):
     def model_ids(self):
         return ["source_0", "source_1"]
 
-    def _generate(self, n, rng):
+    def sample(self, n, rng):
         y = rng.integers(2, size=n)
         class_sign = 2 * y[:, None] - 1
         logits = rng.standard_normal((n, 2)) @ np.linalg.cholesky(self.covariance).T

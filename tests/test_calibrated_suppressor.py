@@ -9,7 +9,7 @@ from fusionbench.scenarios.registry import SCENARIOS
 @pytest.mark.parametrize("corr", [0.0, 0.5, 0.85])
 def test_posterior_matches_gaussian_density_and_weak_direction(corr):
     scenario = SCENARIOS["calibrated_suppressor"](corr=corr)
-    p, _, latent = scenario._generate(1024, np.random.default_rng(42))
+    p, _, latent = scenario.sample(1024, np.random.default_rng(42))
     z = np.log(p[:, :, 1]) - np.log(p[:, :, 0])
     mu = np.array([2.0, 0.5])
     density_ratio = multivariate_normal.logpdf(

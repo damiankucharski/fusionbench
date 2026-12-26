@@ -57,7 +57,7 @@ def test_f1_label_noise_uses_independent_reproducible_streams():
 
 def test_f2_source_sampling_preserves_count_and_aligns_group_metadata():
     bank = generate_dataset("grouped_rare_event", n_per_split=4096, seed=0)
-    sub = degrade_fit(bank, fit_n=1024, label_noise=0.0, seed=5, sampling="source")
+    sub = degrade_fit(bank, fit_n=1024, label_noise=0.0, seed=5)
 
     assert sub.fit_preds.shape[0] == 1024
     assert sub.fit_y.shape[0] == 1024
@@ -88,20 +88,13 @@ def test_f2_source_sampling_preserves_count_and_aligns_group_metadata():
         )
 
     # Full held-out split remains unchanged.
-    full = degrade_fit(bank, fit_n=4096, label_noise=0.0, seed=5, sampling="source")
+    full = degrade_fit(bank, fit_n=4096, label_noise=0.0, seed=5)
     assert np.array_equal(full.fit_preds, bank.fit_preds)
     assert np.array_equal(full.fit_y, bank.fit_y)
     assert np.array_equal(
         full.meta["evaluation_groups"]["fit"]["scene_id"],
         orig_groups["scene_id"],
     )
-
-    # Explicit legacy_balanced replay path remains available.
-    legacy = degrade_fit(bank, fit_n=1024, label_noise=0.0, seed=0, sampling="legacy_balanced")
-    assert legacy.meta["sampling"]["policy"] == "legacy_balanced"
-    assert legacy.meta["sampling"]["requested_fit_n"] == 1024
-    assert legacy.meta["sampling"]["fit_n"] == legacy.fit_preds.shape[0]
-    assert legacy.fit_preds.shape[0] <= 1024
 
 
 def test_f3_sweep_table_preserves_noise_and_report_survives_csv_roundtrip(tmp_path):
@@ -150,22 +143,19 @@ def test_f3_sweep_table_preserves_noise_and_report_survives_csv_roundtrip(tmp_pa
     assert "broken_method" not in reg.columns
 
 
-def test_f4_oracle_versioning_sparse_support_and_expected_excess_brier():
+def test_f4_oracle_symmetry_sparse_support_and_expected_excess_brier():
     ks = np.linspace(0.5, 2.5, 6)
     p = expit(ks * np.array([[-7.0, 0.0, 0.0, 0.0, 0.0, 7.0]]))
     preds = np.stack((1.0 - p, p), axis=-1)
 
-    v1 = get_scenario("miscalibration", oracle_version="v1").bayes_oracle(preds, {"ks": ks})
-    v2 = get_scenario("miscalibration", oracle_version="v2").bayes_oracle(preds, {"ks": ks})
-    assert v1[0, 1] != pytest.approx(0.5, abs=1e-2)
-    assert v2[0, 1] == pytest.approx(0.5, abs=1e-9)
+    assert get_scenario("miscalibration").bayes_oracle(preds, {"ks": ks})[0, 1] == pytest.approx(0.5, abs=1e-9)
 
     for tr in (0.0, 0.5, 1.0):
         ks_tr = ks**tr
         p_tr = expit(ks_tr * np.array([[-7.0, 0.0, 0.0, 0.0, 0.0, 7.0]]))
         preds_tr = np.stack((1.0 - p_tr, p_tr), axis=-1)
         out = get_scenario(
-            "miscalibration", temperature_range=tr, oracle_version="v2"
+            "miscalibration", temperature_range=tr
         ).bayes_oracle(preds_tr, {"ks": ks_tr})
         assert out[0, 1] == pytest.approx(0.5, abs=1e-9)
 
@@ -311,7 +301,11 @@ def test_round2_committee_k2_boundary_numbers():
 def test_round2_okapi_islands_isolated_from_global_state_and_records_metadata(tmp_path):
     pytest.importorskip("okapi")
     from okapi.functions import set_multiclass_postprocessing
-    from okapi.globals import _passthrough, postprocessing_function, set_postprocessing_function
+    from okapi.globals import (
+        _passthrough,
+        postprocessing_function,
+        set_postprocessing_function,
+    )
 
     bank = generate_dataset("committee", n_per_split=128, seed=1729, k=4)
     prev_pf = postprocessing_function._postprocessing_function
@@ -397,8 +391,8 @@ def test_round3_runner_protects_metrics_and_degrade_validates_sampling():
     assert int(r_spoof["n_models_used"]) == int(r_clean["n_models_used"])
     assert r_spoof["custom_tag"] == "kept"
 
-    with pytest.raises(ValueError, match="Unknown sampling policy"):
-        degrade_fit(bank, fit_n=129, sampling="bogus", seed=0)
+    with pytest.raises(ValueError, match="fit_n"):
+        degrade_fit(bank, fit_n=129, seed=0)
 
 
 def test_round3_okapi_raw_fit_rejects_fractional_labels():
