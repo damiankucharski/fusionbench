@@ -4,12 +4,14 @@ FusionBench comprises **36 standard scenarios** partitioned into **seven disjoin
 
 ## Benchmark Landscape at a Glance
 
-The figure below summarises held-out Brier loss across all 36 standard scenarios for five reference baselines — **Simple average**, **Top-N (Brier)**, **Caruana (Brier)**, **Stacking LR**, and **Stacking GBDT** — alongside the exact **Bayes oracle** wherever a closed-form conditional posterior is defined.
+The figure compares five baselines with the **Bayes oracle** on the default settings of all 36 standard scenarios. The oracle knows the generator and predicts from the same row of classifier outputs as the baselines. For example, on a row from an image, it sees the predictions for that pixel alone.
 
 <figure class="fb-figure" markdown="1">
   <img src="../assets/benchmark_landscape.png" alt="FusionBench 36-scenario baseline landscape">
-  <figcaption markdown="1">Held-out Brier loss summed across classes (lower is better) across all 36 standard scenarios grouped by mechanism family (1,024 fit / 1,024 test instances, seed 1729). Wide horizontal spreads between baselines and the Bayes oracle mark scenarios with substantial fusion headroom, nonlinear structure, overfitting, or deployment shift.</figcaption>
+  <figcaption markdown="1">Test Brier loss summed across classes (lower is better), with 1,024 fitting and 1,024 test examples per scenario at seed 1729. A gap on one draw can suggest a comparison to repeat across seeds. The gap alone cannot identify its cause.</figcaption>
 </figure>
+
+The **Oracle** column describes the default settings. **Exact** means a formula or a finite sum. **Split exact** uses the law of each split separately, so the test reference can account for a shift unknown during fitting. **Numerical** means that the calculation includes one-dimensional integration. **Labels** indicates that the generator supplies no conditional reference. See [What the oracle knows](methodology.md#what-the-oracle-knows) for details.
 
 ---
 
@@ -46,7 +48,7 @@ Tests covariance awareness, noise suppression via negative weights, polarity fau
 | [Correlated Block](scenarios/correlated.md) | `correlated` | 10 binary | Exact | Eight models with correlated errors outvoting two independent models of equal marginal accuracy (`corr`). |
 | [Calibrated Suppressor](scenarios/calibrated_suppressor.md) | `calibrated_suppressor` | 2 binary | Exact | Two calibrated models where noise correlation above $0.5$ makes the Bayes weight on the weaker model negative (`corr`). |
 | [Polarity Fault](scenarios/polarity_fault.md) | `polarity_fault` | 7 binary | Exact | One 95%-accurate sensor with random sign flips requiring bounded log-odds (`fault_rate`). |
-| [Similar Classes 3 ↔ 8](scenarios/similar_classes_38.md) | `similar_classes_38` | 3 × 10-class | Labels | Targeted confusion between classes 3 and 8 preserving true class probabilities (`deviation_mix`). |
+| [Similar Classes 3 ↔ 8](scenarios/similar_classes_38.md) | `similar_classes_38` | 3 × 10-class | Exact | Continuous predictions with shared or model-specific confusions that preserve each model's Brier loss (`deviation_mix`). |
 | [Difficulty Linked Correlation](scenarios/difficulty_correlation.md) | `difficulty_correlation` | 6 binary | Exact | Independent easy rows mixed with strongly correlated hard rows, defeating all linear logit combiners (`hard_corr`, `hard_fraction`). |
 
 ## Structured Rules
@@ -94,9 +96,9 @@ Tests effective sample size, clustered residuals, and scene specialisation when 
 
 | Scenario | ID | Pool | Oracle | Core mechanism & primary intervention |
 | --- | --- | --- | --- | --- |
-| [Grouped Rare Event](scenarios/grouped_rare_event.md) | `grouped_rare_event` | 8 binary | Latent diag. | Rare events grouped by scene combining shared residuals, heterogeneity, and a scene specialist (`scene_size`, `scene_error_share`). |
-| [Shared Error Bloc](scenarios/shared_error_bloc.md) | `shared_error_bloc` | 8 binary | Latent diag. | Equal-quality grouped control isolating a 6-model correlated error bloc (`bloc_size`, `common_error_share`). |
-| [Rare Scene Specialist](scenarios/rare_scene_specialist.md) | `rare_scene_specialist` | 8 binary | Latent diag. | Homogeneous grouped control where one model is exact on 20% of scenes (`specialist_rate`). |
+| [Grouped Rare Event](scenarios/grouped_rare_event.md) | `grouped_rare_event` | 8 binary | Numerical | Rare events with scene-level errors and an occasional specialist (`scene_size`, `scene_error_share`). |
+| [Shared Error Bloc](scenarios/shared_error_bloc.md) | `shared_error_bloc` | 8 binary | Numerical | Six equally accurate models share most of their noise while two have independent noise (`bloc_size`, `common_error_share`). |
+| [Rare Scene Specialist](scenarios/rare_scene_specialist.md) | `rare_scene_specialist` | 8 binary | Numerical | One model reports the true event probability on 20% of scenes (`specialist_rate`). |
 
 ---
 

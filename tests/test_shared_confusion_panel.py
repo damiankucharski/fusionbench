@@ -201,7 +201,9 @@ def test_similar_classes_is_a_standard_regression_case_on_both_splits():
     assert list(load_preset("standard")["scenarios"]) == expected
     assert load_preset("standard") == load_preset("standard-v8")
     data = get_scenario(scenario_id).build(n_per_split=1024, seed=37)
-    base = get_scenario("multiclass_provider_panel").build(n_per_split=1024, seed=37)
+    base = get_scenario("multiclass_provider_panel", votes=(0, 0)).build(
+        n_per_split=1024, seed=37
+    )
     for split in ("fit", "test"):
         p = getattr(data, f"{split}_preds")
         y = getattr(data, f"{split}_y")

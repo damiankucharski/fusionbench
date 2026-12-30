@@ -7,13 +7,17 @@
   <span class="fb-badge fb-badge--muted">Evaluated on labels</span>
 </div>
 
-<p class="fb-lead" markdown="1">Configurable confusion matrices separating shared and private runner-up class preferences.</p>
+<p class="fb-lead" markdown="1">Control which wrong class each model favours on examples of a given class.</p>
 
 Extends `multiclass_provider_panel` with exact, controllable matrices for redirecting incorrect predictions. By swapping the largest wrong class probability of each model into a specified destination class without altering its true class probability or sorted score distribution, this generator isolates how much value a multiclass combiner extracts from *which* wrong class each base model prefers.
 
 ## Generative Model & Bayes Oracle
 
-Starts from `multiclass_provider_panel` predictions. With probability `strength`, each model $j \in \{0, 1, 2\}$ selects either the shared destination matrix `shared_matrix` (probability $1 - \text{deviation_mix}$) or its own `provider_matrices[j]` (probability `deviation_mix`), draws a wrong destination class $d \neq Y$ proportional to row $Y$, and swaps $p_{j, d}$ with its largest incorrect class score. At the default settings (`strength=0.0`, `shared_matrix=None`), no swaps are injected.
+Start with [Multiclass Panel & Voting](multiclass_provider_panel.md). With probability `strength`,
+each model $j$ selects its own `provider_matrices[j]` with probability `deviation_mix` and
+`shared_matrix` otherwise. It samples a destination from the weights in row $Y$ and swaps
+that score with its largest wrong-class score, breaking ties at random. Zero rows leave the
+scores unchanged. By default `strength=0.0`, so no swaps occur.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
@@ -21,8 +25,9 @@ Starts from `multiclass_provider_panel` predictions. With probability `strength`
 
 **Bayes-optimal fusion rule**
 
-No analytic posterior is exposed in `Dataset`. Use matched controls comparing `strength=0.0` against
-`strength=1.0`, and `deviation_mix=0.0` (shared confusions) against `deviation_mix=1.0` (private confusions).
+Evaluate on held-out labels. This generator supports arbitrary destination weights and finite vote
+counts, and supplies no general posterior. For a fixed continuous case with an exact oracle, see
+[Similar Classes 3 ↔ 8](similar_classes_38.md).
 
 ## Diagnostic Profile
 
@@ -42,7 +47,7 @@ No analytic posterior is exposed in `Dataset`. Use matched controls comparing `s
 
 ## Controlled Interventions
 
-Hold all base model margins fixed while turning `strength` from `0.0` to `1.0` with a populated `shared_matrix` to test whether a multiclass combiner leverages the identities of competing classes.
+Compare `strength=0.0` with `strength=1.0` at the same seed and class count with a populated `shared_matrix`. To vary `deviation_mix`, supply different `provider_matrices` too. When omitted, all three models reuse the shared matrix and the setting has no effect.
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset
@@ -63,7 +68,7 @@ for label, ds in [("Default", default_bank), ("Three-class symmetric 0 ↔ 1 con
 | Parameter | Default | Role | Effect |
 | --- | --- | --- | --- |
 | `shared_matrix` | `None` | **Primary** | Nonnegative $C \times C$ matrix (zero diagonal) specifying shared preferred wrong class destinations. |
-| `strength` | `0.0` | **Primary** | Probability in [0, 1] of swapping the runner-up class score to a sampled destination for each instance and model. |
+| `strength` | `0.0` | **Primary** | Probability in [0, 1] of redirecting the largest wrong-class score for each instance and model. A row of zero destination weights leaves the scores unchanged. |
 | `deviation_mix` | `0.0` | **Primary** | Probability in [0, 1] that a confused prediction uses a destination class specific to that model rather than the shared confusion matrix. |
 | `n_classes` | `10` | Secondary | Number of target classes (integer ≥ 2; ≥ 3 for the multiclass confusion panels). |
 | `separation` | `6.0` | Secondary | Base logit separation added to the true class before applying difficulty and model strength multipliers. |

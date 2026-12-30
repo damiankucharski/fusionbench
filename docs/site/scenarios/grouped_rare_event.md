@@ -4,12 +4,12 @@
   <span class="fb-badge fb-badge--id">grouped_rare_event</span>
   <span class="fb-badge">Grouped Sampling</span>
   <span class="fb-badge">8 base models · Binary (2 classes)</span>
-  <span class="fb-badge fb-badge--muted">Latent diagnostic only</span>
+  <span class="fb-badge fb-badge--oracle">Bayes oracle by quadrature</span>
 </div>
 
-<p class="fb-lead" markdown="1">Rare events grouped into scenes that share signal, correlated residuals, and occasional scene specialists.</p>
+<p class="fb-lead" markdown="1">How much can a fusion method learn from 128 examples drawn from just 16 scenes?</p>
 
-Captures the statistical reality of medical imaging and remote sensing segmentation (such as STARCOP methane plumes), where hundreds of rows originate from far fewer independent scenes. At `scene_size=8`, 128 fitting rows represent only 16 independent scenes; combined with rare positives, heterogeneous noise, shared errors, and a specialist active on 20% of scenes, validation at the row level drastically underestimates selection uncertainty.
+Think of a row as one pixel and a scene as an image. Nearby pixels may share a signal, and a model can make a similar error across an entire image. At `scene_size=8`, the 128 fitting rows in the reference bank come from 16 independent scenes. A model that happens to work well on a few of those scenes may get too much weight when predicting on new images.
 
 ## Generative Model & Bayes Oracle
 
@@ -20,38 +20,57 @@ $$
 Y_i \sim \operatorname{Bernoulli}\!\bigl(\sigma(1.8\,\xi_i)\bigr).
 $$
 
-Each of the eight base models emits $p_{i,m} = \sigma(\beta\,\xi_i + \sigma_{\text{res}}\, d_m\, e_{i,m})$, where $\beta = \text{provider_signal_slope} = 1.3$, $\sigma_{\text{res}} = \sqrt{0.5^2 + 0.5^2 + 0.85^2 + 0.5^2} \approx 1.21$ is the baseline noise scale, $d_m$ are normalised relative noise scales spread by `heterogeneity` $= 0.50$, and $e_{i,m}$ is a unit-variance Gaussian residual combining scene persistence (`scene_error_share` $= 0.85$) and cross-model bloc correlation (`common_error_share` $= 0.35$). On a random 20% of scenes, model 3 (`provider_3`) is pulled toward the true logit $1.8\,\xi_i$ with weight `specialist_strength` $= 0.75$.
+Each model starts with logit $1.3\,\xi_i + \sqrt{1.4725}\,d_m e_{i,m}$. The noise scales
+$d_m$ increase across the eight models with root mean square one. The Gaussian residuals $e_{i,m}$
+have variance one. By default, 85% of each residual's variance comes from a component that persists
+across rows of the same scene. A separate setting controls how much noise the models share with
+one another (35% by default).
+
+Each scene independently activates a specialist with probability 0.20. On these scenes model 3
+replaces its logit with a weighted average of its original logit (25%) and the true logit
+$1.8\,\xi_i$ (75%). All models apply the sigmoid to their final logits.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
-| `provider_0` … `provider_7` | Eight heterogeneous classifiers sharing errors across rows of a scene and across models; column 3 (`provider_3`) acts as a hidden specialist on selected scenes. |
+| `provider_0` … `provider_7` | Eight classifiers with different noise levels. In the default column order, `provider_3` is the specialist. |
 
 **Bayes-optimal fusion rule**
 
-No closed-form Bayes posterior conditioned on the predicted probabilities is stored in `Dataset` because the
-latent scene signal and active scene indicator are unobserved. The exact latent event probability
-$\sigma(1.8\,\xi_i)$ and `scene_id` groupings are available in generator metadata for resampling by scene
-and conditional risk diagnostics.
+The oracle sees the eight predictions $\mathbf p$ for **one row**. It first infers how likely it is
+that the specialist is active ($A=1$). For each possible state, conditioning on the reported logits
+gives a Gaussian distribution for the unknown signal $\xi$. The oracle averages the event probability
+over this distribution using Gauss–Hermite quadrature, then combines the two answers:
+
+$$
+\Pr(Y=1 \mid \mathbf p) =
+\sum_{a=0}^1 \Pr(A=a \mid \mathbf p)\,
+\mathbb{E}[\sigma(1.8\,\xi) \mid \mathbf p,A=a].
+$$
+
+The `posterior` field returned by `sample()` is the event probability at the **actual** hidden
+signal. It is a generator diagnostic. Neither the fusion method nor the oracle gets that value,
+the activation flag, or other rows from the same scene as input to this calculation.
 
 ## Diagnostic Profile
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/grouped_rare_event.png" alt="Grouped Rare Event diagnostic figure">
-  <figcaption markdown="1">**Left:** Shaded bands mark whole scenes where the hidden specialist activates; errors fluctuate sharply across scenes rather than rows. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, and gradient-boosted stacking. **Right:** Sweeping `scene_error_share` shows how the reference baselines respond across controlled parameter values. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** Shaded bands mark whole scenes where the hidden specialist activates; errors fluctuate sharply across scenes rather than rows. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `scene_error_share` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
-| Method | Models used | Fit Brier ↓ | Test Brier ↓ |
+| Method | Models used | Test Brier ↓ | Excess over Oracle |
 | --- | ---: | ---: | ---: |
-| Best single (provider_0) | `1 / 8` | `0.1246` | `0.1469` |
-| Simple average | `8 / 8` | `0.1342` | `0.1539` |
-| Top-N (Brier) | `2 / 8` | `0.1199` | `0.1404` |
-| Caruana (Brier) | `2 / 8` | `0.1199` | `0.1405` |
-| Stacking LR | `8 / 8` | `0.1067` | `0.1382` |
-| Stacking GBDT | `8 / 8` | `0.0838` | `0.1345` |
+| Best single (provider_0) | `1 / 8` | `0.1469` | `+0.0145` |
+| Simple average | `8 / 8` | `0.1539` | `+0.0216` |
+| Top-N (Brier) | `2 / 8` | `0.1404` | `+0.0080` |
+| Caruana (Brier) | `2 / 8` | `0.1405` | `+0.0082` |
+| Stacking LR | `8 / 8` | `0.1382` | `+0.0059` |
+| Stacking GBDT | `8 / 8` | `0.1345` | `+0.0022` |
+| Bayes oracle | `8 / 8` | `0.1323` | — |
 
 ## Controlled Interventions
 
-Always split or bootstrap by `scene_id` rather than by row. Vary `scene_size` at a fixed row budget to measure how shrinking the number of independent scenes inflates selection overfitting.
+Split or bootstrap by `scene_id`. Increase `scene_size` at a fixed row budget and measure how much the selected models vary across draws. This changes how many independent scenes are available, while leaving the distribution of a single row unchanged.
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset

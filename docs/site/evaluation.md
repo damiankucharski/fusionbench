@@ -1,6 +1,6 @@
 # Evaluation Protocol
 
-A valid fusion comparison fits every candidate combiner on the **exact same fitting split** and scores all resulting ensemble predictions on the **exact same held-out test split**. When a scenario supplies a Bayes posterior, `evaluate_dataset` automatically appends an `oracle` row for reference. Any exception raised by a method is captured in the `error` column rather than aborting a suite run; always verify `scores.error.eq("").all()` before aggregating.
+Fit every candidate combiner on the same fitting split and evaluate on the same held-out test split. When `test_oracle` is available, `evaluate_dataset` includes an `oracle` row for reference. Check `scores.error.eq("").all()` before aggregating results.
 
 ## Built-In Reference Baselines
 
@@ -12,7 +12,7 @@ FusionBench provides a spectrum of fast, deterministic reference baselines cover
 | **Top-N Selection** | `top_n` | Sparse ($\le M$) | Ranks individual base models by fitting loss, evaluates the unweighted average of every prefix $1, \dots, M$, and retains the best prefix for test inference. |
 | **Caruana Selection** | `caruana` | Sparse ($\le M$) | Greedy forward ensemble selection with replacement (Caruana et al. 2004), adding up to 25 members to minimise the fitting metric while assigning integer multiplicity weights. |
 | **Logistic Stacking** | `stacking_lr` | Dense ($M$) | Regularised multinomial logistic regression ($L_2$, default $C = 1.0$) fitted to flattened, standardised probabilities from the base models. |
-| **Logit Stacking** | `stacking_logit` | Dense ($M$) | Regularised multinomial logistic regression fitted to logit transformed probabilities, matching exact independent log odds summation. |
+| **Logit Stacking** | `stacking_logit` | Dense ($M$) | Logistic regression on transformed log odds. It learns the coefficients from the fitting data, so they can differ from an analytic sum rule. |
 | **GBDT Stacking** | `stacking_gbdt` | Dense ($M$) | Shallow histogram gradient boosted trees (`max_depth=3`, `max_iter=100`, `learning_rate=0.05`, `l2_regularization=1.0`) over flattened probabilities, capturing nonlinear gates and cross model dispersion. |
 
 ```python
@@ -49,13 +49,18 @@ $$
 = \frac{1}{N}\sum_{i=1}^{N}\sum_{c=0}^{C-1}\bigl(\hat{p}_{i,c} - \mathbb{1}[y_i = c]\bigr)^2.
 $$
 
-For binary classification ($C = 2$), this convention equals twice the squared error of the positive class, keeping binary and multiclass losses directly comparable. Alongside Brier loss, `evaluate_dataset` automatically computes:
+For binary classification ($C = 2$), this equals twice the mean squared error of the positive class. When a [test oracle](methodology.md#what-the-oracle-knows) is available, two columns distinguish how the method performed on this draw from how closely its probabilities match the reference:
+
+- **`regret`** compares the method and oracle on the observed test labels using the scenario's primary metric. For Brier loss this is the method's loss minus the oracle's loss. Sampling variation can make it negative.
+- **`test_expected_excess_brier`** averages the sum of squared differences between the method's and oracle's probabilities across test examples. It estimates the excess Brier risk without using the realised test labels. It is always nonnegative when defined.
+
+Other outputs include:
 
 - **Log-loss** (`fit_log_loss`, `test_log_loss`): multiclass cross entropy, sensitive to overconfident errors.
 - **Precision–Recall AUC** (`fit_average_precision`, `test_average_precision`): average precision (macro averaged for multiclass), essential on imbalanced rare event scenarios.
 - **Expected Calibration Error** (`fit_ece`, `test_ece`): 15-bin top-label calibration error.
 - **Discrete classification metrics**: `accuracy`, `balanced_accuracy`, `macro_precision`, `macro_recall`, `macro_f1`, and `roc_auc`.
-- **Inference sparsity** (`n_models_used`, `n_models_total`): the exact number of base models required at inference time versus the full pool size $M$. Sparse selectors (`best_single`, `top_n`, `caruana`, and compact evolutionary trees such as `okapi`) report strictly fewer queried models than dense stackers, making accuracy versus inference cost trade-offs directly measurable.
+- **Inference sparsity** (`n_models_used`, `n_models_total`): the number of base models used by the rule and the full pool size $M$. Selectors such as `top_n` and `caruana` may retain the entire pool.
 
 ## Evaluating a Custom Fusion Method
 

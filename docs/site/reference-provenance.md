@@ -5,6 +5,13 @@ Each dataset uses the default parameters, seed 1729 and 128 rows per split.
 Use these samples to compare implementations on identical inputs. For estimates
 of performance, draw independent datasets with `generate_dataset`.
 
+The packaged samples contain both fitting and test reference probabilities. The
+`similar_classes_38` sample uses three continuous reports. Earlier development
+snapshots used finite votes for two of them. Record the archive digest with
+results so those two input distributions can be distinguished. The three
+grouped samples include pointwise posterior probabilities evaluated by
+quadrature. All four references are computed before conversion to float32.
+
 ## Check a sample
 
 `load_reference_dataset` verifies the manifest and the requested ZIP against

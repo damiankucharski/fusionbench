@@ -1,8 +1,7 @@
 """Method registry.
 
-``oracle`` is not a fitted method; it is the stored analytic Bayes ceiling and is
-handled directly by the runner. The factory list here is the set of *competing*
-fusion methods.
+The runner reads the pointwise Bayes reference directly from the dataset.
+The factories below instantiate competing fusion methods.
 """
 
 from __future__ import annotations

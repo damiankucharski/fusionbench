@@ -80,7 +80,7 @@ parameters:
   confusion_bias: Nonnegative logit boost added to a wrong class specific to each model on difficult instances.
   shared_matrix: Nonnegative $C \times C$ matrix (zero diagonal) specifying shared preferred wrong class destinations.
   provider_matrices: Three $C \times C$ matrices specifying wrong class destinations private to each model (`None` reuses `shared_matrix`).
-  strength: Probability in [0, 1] of swapping the runner-up class score to a sampled destination for each instance and model.
+  strength: Probability in [0, 1] of redirecting the largest wrong-class score for each instance and model. A row of zero destination weights leaves the scores unchanged.
   bias_spread: Nonnegative half width of evenly spaced logit intercept offsets across the base models (0.0 removes spread across models).
   bias_shift: Constant additive logit intercept offset shared across every base model in the pool.
   fit_prevalence: Positive class prevalence in (0, 1) on the fitting split (also the calibration prior of the frozen base models).
@@ -593,29 +593,46 @@ scenarios:
 
   similar_classes_38:
     title: Similar Classes 3 ↔ 8
-    subtitle: Ten-class pool with a targeted confusion between classes 3 and 8.
+    subtitle: Can the identity of a model's strongest wrong prediction help recover the true class?
     challenge: >
-      Probes whether a multiclass fusion method can exploit off-diagonal confusion structure rather than combining
-      each class channel independently. Three heterogeneous base models classify ten synthetic classes; on affected
-      instances of class 3 (or 8), each model swaps its largest incorrect class probability into class 8 (or 3),
-      preserving the probability assigned to the true class while creating a signature across classes that full
-      multinomial stacking can learn.
+      Imagine three classifiers that often confuse a 3 with an 8. When the label is 3, each classifier puts
+      its largest wrong-class score on 8. This can be its highest score overall. The reverse happens for an 8.
+      Changing which class gets that score preserves each classifier's Brier loss on every example.
+      It can still change what the three predictions tell us together.
     model: |
-      Built atop `shared_confusion_panel` with $C = 10$ classes, three heterogeneous base models (continuous, 31 votes, and 7 votes), `strength=1.0`, and symmetric confusion target $3 \leftrightarrow 8$. For each instance with $Y \in \{3, 8\}$, each model swaps its largest incorrect class probability into the paired class (with probability $1 - \text{deviation_mix}$) or into a destination class $j$ private to model $j \in \{0, 1, 2\}$ (with probability `deviation_mix`), leaving $p_{j,Y}$ and the sorted probability multiset unchanged.
+      Draw a label uniformly from 0 to 9. Each model starts with Gaussian logit noise of unit variance.
+      For a given class, the noise has correlation 0.65 across models. Different classes have independent noise.
+      Add $6s_j$ to the true-class logit of model $j$, reducing this boost to $0.55 \times 6s_j$ on the
+      15% of examples drawn as hard. All three models see the same difficulty. Each divides its logits by
+      $T_j$ and applies softmax. All three report continuous probabilities.
+
+      For labels 3 and 8, swap the largest wrong-class probability with the score at a chosen destination.
+      Model $j$ independently chooses the other member of the pair with probability $1-d$ and class $j$
+      with probability $d$ (`deviation_mix`). If the largest wrong score is already there, nothing moves.
+      The other eight labels undergo no swaps.
     roles:
-      - ["`provider_0`", "Strongest continuous 10-class model (strength $1.0$, temperature $1.5$)."]
-      - ["`provider_1`", "Intermediate discrete model reporting proportions over $31$ votes (strength $0.9$)."]
-      - ["`provider_2`", "Coarse discrete model reporting proportions over $7$ votes (strength $0.8$)."]
+      - ["`provider_0`", "Strength $s_0=1.0$, temperature $T_0=1.5$, private destination 0."]
+      - ["`provider_1`", "Strength $s_1=0.9$, temperature $T_1=1.0$, private destination 1."]
+      - ["`provider_2`", "Strength $s_2=0.8$, temperature $T_2=0.75$, private destination 2."]
     oracle: |
-      No closed-form Bayes posterior conditioned on the predicted probabilities is exposed in `Dataset` because
-      latent instance difficulty, shared Gaussian logit noise, and multinomial vote quantisation interact jointly.
-      Evaluate against held-out test labels overall and restricted to classes 3 and 8.
-    oracle_kind: none
+      Consider 3 as a possible label. At $d=0$ every model must put its largest score outside class 3
+      on class 8. If one fails this check, the likelihood of 3 is zero. Otherwise the winning wrong score
+      could have come from any of nine positions, including 8 itself. The oracle considers every such
+      combination across the three models. For general $d$, it weights the compatible destinations for
+      each model by $1-d$ or $d$.
+
+      For each possible original report $p_j$, the oracle reconstructs centred logits
+      $z_{jc}=T_j(\log p_{jc}-\frac{1}{10}\sum_k \log p_{jk})$. It evaluates their **joint** Gaussian
+      density on the centred subspace, accounting for shared noise. It sums over possible swaps and
+      both difficulty levels, then normalises the ten label likelihoods under the uniform prior.
+      This calculation is exact for continuous reports. The more general
+      [Shared Confusion Panel](shared_confusion_panel.md) also supports discrete votes.
+    oracle_kind: exact
     primary_knobs: ["deviation_mix"]
     intervention_note: >
-      Compare `deviation_mix=0.0` (all three models share the 3 ↔ 8 confusion) with `deviation_mix=1.0`
-      (private wrong destinations for each model) and inspect Brier loss on classes 3 and 8, where gains from
-      cross-class stacking concentrate.
+      Compare `deviation_mix=0.0` with `deviation_mix=1.0` on the same examples. Check that individual
+      Brier losses stay fixed. Compare the mean, stacking and the oracle on all labels and on the
+      3 and 8 subset. A method that improves on this subset may also make more mistakes on other labels.
     try_parameters: {"deviation_mix": 1.0}
     try_label: "Private confusions per model (deviation_mix=1.0)"
     sweep:
@@ -1297,13 +1314,12 @@ scenarios:
   # =========================================================================
   grouped_rare_event:
     title: Grouped Rare Event
-    subtitle: Rare events grouped into scenes that share signal, correlated residuals, and occasional scene specialists.
+    subtitle: How much can a fusion method learn from 128 examples drawn from just 16 scenes?
     challenge: >
-      Captures the statistical reality of medical imaging and remote sensing segmentation (such as STARCOP methane
-      plumes), where hundreds of rows originate from far fewer independent scenes. At `scene_size=8`, 128 fitting
-      rows represent only 16 independent scenes; combined with rare positives, heterogeneous noise, shared errors,
-      and a specialist active on 20% of scenes, validation at the row level drastically underestimates selection
-      uncertainty.
+      Think of a row as one pixel and a scene as an image. Nearby pixels may share a signal, and a model
+      can make a similar error across an entire image. At `scene_size=8`, the 128 fitting rows in the
+      reference bank come from 16 independent scenes. A model that happens to work well on a few of those
+      scenes may get too much weight when predicting on new images.
     model: |
       Group instances into scenes $g(i) = \lfloor i / L \rfloor$ of length $L = \text{scene_size}$. Draw independent standard normal scene and row signals $u_g, v_i \sim \mathcal{N}(0, 1)$ to form the latent logit $\xi_i$ and binary label $Y_i$:
 
@@ -1312,19 +1328,38 @@ scenarios:
       Y_i \sim \operatorname{Bernoulli}\!\bigl(\sigma(1.8\,\xi_i)\bigr).
       $$
 
-      Each of the eight base models emits $p_{i,m} = \sigma(\beta\,\xi_i + \sigma_{\text{res}}\, d_m\, e_{i,m})$, where $\beta = \text{provider_signal_slope} = 1.3$, $\sigma_{\text{res}} = \sqrt{0.5^2 + 0.5^2 + 0.85^2 + 0.5^2} \approx 1.21$ is the baseline noise scale, $d_m$ are normalised relative noise scales spread by `heterogeneity` $= 0.50$, and $e_{i,m}$ is a unit-variance Gaussian residual combining scene persistence (`scene_error_share` $= 0.85$) and cross-model bloc correlation (`common_error_share` $= 0.35$). On a random 20% of scenes, model 3 (`provider_3`) is pulled toward the true logit $1.8\,\xi_i$ with weight `specialist_strength` $= 0.75$.
+      Each model starts with logit $1.3\,\xi_i + \sqrt{1.4725}\,d_m e_{i,m}$. The noise scales
+      $d_m$ increase across the eight models with root mean square one. The Gaussian residuals $e_{i,m}$
+      have variance one. By default, 85% of each residual's variance comes from a component that persists
+      across rows of the same scene. A separate setting controls how much noise the models share with
+      one another (35% by default).
+
+      Each scene independently activates a specialist with probability 0.20. On these scenes model 3
+      replaces its logit with a weighted average of its original logit (25%) and the true logit
+      $1.8\,\xi_i$ (75%). All models apply the sigmoid to their final logits.
     roles:
-      - ["`provider_0` … `provider_7`", "Eight heterogeneous classifiers sharing errors across rows of a scene and across models; column 3 (`provider_3`) acts as a hidden specialist on selected scenes."]
+      - ["`provider_0` … `provider_7`", "Eight classifiers with different noise levels. In the default column order, `provider_3` is the specialist."]
     oracle: |
-      No closed-form Bayes posterior conditioned on the predicted probabilities is stored in `Dataset` because the
-      latent scene signal and active scene indicator are unobserved. The exact latent event probability
-      $\sigma(1.8\,\xi_i)$ and `scene_id` groupings are available in generator metadata for resampling by scene
-      and conditional risk diagnostics.
-    oracle_kind: latent_only
+      The oracle sees the eight predictions $\mathbf p$ for **one row**. It first infers how likely it is
+      that the specialist is active ($A=1$). For each possible state, conditioning on the reported logits
+      gives a Gaussian distribution for the unknown signal $\xi$. The oracle averages the event probability
+      over this distribution using Gauss–Hermite quadrature, then combines the two answers:
+
+      $$
+      \Pr(Y=1 \mid \mathbf p) =
+      \sum_{a=0}^1 \Pr(A=a \mid \mathbf p)\,
+      \mathbb{E}[\sigma(1.8\,\xi) \mid \mathbf p,A=a].
+      $$
+
+      The `posterior` field returned by `sample()` is the event probability at the **actual** hidden
+      signal. It is a generator diagnostic. Neither the fusion method nor the oracle gets that value,
+      the activation flag, or other rows from the same scene as input to this calculation.
+    oracle_kind: numerical
     primary_knobs: ["scene_size", "scene_error_share", "common_error_share", "specialist_rate"]
     intervention_note: >
-      Always split or bootstrap by `scene_id` rather than by row. Vary `scene_size` at a fixed row budget to
-      measure how shrinking the number of independent scenes inflates selection overfitting.
+      Split or bootstrap by `scene_id`. Increase `scene_size` at a fixed row budget and measure how much
+      the selected models vary across draws. This changes how many independent scenes are available,
+      while leaving the distribution of a single row unchanged.
     try_parameters: {"scene_size": 16}
     try_label: "Fewer independent scenes (scene_size=16)"
     sweep:
@@ -1334,25 +1369,34 @@ scenarios:
 
   shared_error_bloc:
     title: Shared Error Bloc
-    subtitle: Grouped rare event control isolating a six-model correlated error bloc at equal marginal quality.
+    subtitle: Six classifiers share most of their noise. Two equally accurate classifiers have independent noise.
     challenge: >
-      Isolates error correlation across models inside rare event data grouped by scene. Setting `heterogeneity=0.0`
-      and `specialist_strength=0.0` removes quality spread and scene specialisation, leaving six models sharing
-      85% of their residual variance (`common_error_share=0.85`) alongside two independent models of identical
-      marginal accuracy. Tests whether a fusion method discounts the redundant bloc without overfitting scarce scenes.
+      Six similar predictions can look like strong evidence even when they reflect a single shared error.
+      Individual accuracy gives no reason to favour one model over another here. Can a fusion method
+      recognise which models contribute independent evidence from a small sample of scenes?
     model: |
-      Specialisation of `grouped_rare_event` with equal marginal noise scales (`heterogeneity=0.0`, so $d_m = 1$ for all $m$), no hidden specialist (`specialist_strength=0.0`), `bloc_size=6`, and `common_error_share=0.85` inside the first six latent models (while preserving `scene_error_share=0.85` across rows within each scene).
+      Start with [Grouped Rare Event](grouped_rare_event.md), set all noise scales to one
+      (`heterogeneity=0.0`) and disable the specialist (`specialist_strength=0.0`).
+      Two distinct parameters default to 0.85. `common_error_share` controls the fraction of noise
+      variance shared by the first six models on a row. `scene_error_share` controls the fraction
+      that persists across rows of a scene for any one model.
     roles:
-      - ["`provider_0` … `provider_5`", "Six models of equal quality sharing $85\\%$ of their residual variance across scenes."]
-      - ["`provider_6`, `provider_7`", "Two independent models with the exact same marginal noise scale."]
+      - ["`provider_0` … `provider_5`", "The six models in the correlated group in the default column order."]
+      - ["`provider_6`, `provider_7`", "Their residuals are independent of one another and of the group. All eight models observe the same signal."]
     oracle: |
-      No closed-form posterior conditioned on the predicted probabilities is exposed in `Dataset`; evaluate on
-      held-out independent scenes using Brier loss and compare against unweighted averaging and regularised stacking.
-    oracle_kind: latent_only
+      With no specialist effect, the oracle needs only one Gaussian conditional distribution for the
+      hidden signal $\xi$ given the eight logits on a row. It accounts for their covariance and integrates
+      $\sigma(1.8\,\xi)$ by Gauss–Hermite quadrature. It never observes the signal itself.
+
+      At these equal noise scales, a group of $b$ models with residual correlation $\rho$ provides
+      $b/[1+(b-1)\rho]$ times as much precision about $\xi$ as one model. For six models at
+      $\rho=0.85$, that is about **1.14 independent models**. Each of the other two contributes one.
+    oracle_kind: numerical
     primary_knobs: ["bloc_size", "common_error_share"]
     intervention_note: >
-      Sweep `bloc_size` from `0` (all independent) to `6` or `8` while keeping individual model quality unchanged
-      to isolate the interaction between scene clustering and redundancy across models.
+      Sweep `bloc_size` from `0` (independent residuals across models) to `6` or `8`.
+      Check how much of the change in loss is also present in the oracle. The oracle can lose
+      information as the group grows, even though individual model quality stays fixed in the population.
     try_parameters: {"bloc_size": 2}
     try_label: "Small bloc of two models (bloc_size=2)"
     sweep:
@@ -1362,27 +1406,34 @@ scenarios:
 
   rare_scene_specialist:
     title: Rare Scene Specialist
-    subtitle: Grouped rare event control where one model is exact on 20% of scenes and equal to peers elsewhere.
+    subtitle: One model reports the true event probability on 20% of scenes. Which scenes are they?
     challenge: >
-      Isolates specialisation at the scene level without confounding from heterogeneity or error correlation across
-      models. All eight models have identical marginal noise scales and independent residuals (`common_error_share=0.0`),
-      except that one hidden model (`provider_3`) outputs the exact latent event probability on a random 20% of
-      scenes. Because active scenes are rare and unlabeled, small fitting sets contain only a handful of specialist
-      scenes, making it hard to identify and weight the specialist reliably.
+      A specialist that helps occasionally can be hard to identify in a small fitting sample. Even if
+      we know which model it is, we still need to decide how much to trust it on each new example.
+      An exact event probability can be close to 0.5, so the specialist can still predict the wrong label.
     model: |
-      Specialisation of `grouped_rare_event` with `heterogeneity=0.0`, `common_error_share=0.0`, `specialist_strength=1.0`, and `specialist_rate=0.20`. On active scenes, the logit of model 3 (`provider_3`) equals the exact generating logit $1.8\,\xi_i$; on all other scenes, all eight models are identically distributed.
+      This variant of [Grouped Rare Event](grouped_rare_event.md) uses equal noise scales and
+      independent residuals across models. A random 20% of scenes activate model 3 as a specialist.
+      On every row in such a scene it reports $\sigma(1.8\,\xi_i)$ exactly. Elsewhere all eight models
+      follow the same reporting rule.
     roles:
-      - ["`provider_3`", "Specialist emitting exact latent probabilities on $20\\%$ of scenes; matches peers elsewhere."]
-      - ["`provider_0..2`, `provider_4..7`", "Seven homogeneous independent base models."]
+      - ["`provider_3`", "Specialist in the default column order."]
+      - ["`provider_0..2`, `provider_4..7`", "Seven models observing the same signal with independent noise across models."]
     oracle: |
-      No closed-form posterior conditioned on the predicted probabilities is stored in `Dataset` because membership
-      in active scenes is private. Evaluate on held-out independent scenes and inspect performance stratified by
-      `specialist_region`.
-    oracle_kind: latent_only
+      Let $w$ be the probability that the specialist is active given the eight reports on **this row**.
+      The oracle infers $w$ by comparing how likely those reports are under the two states. On the active
+      branch the specialist's positive-class probability $p_3$ reveals the event probability exactly.
+      On the inactive branch, the oracle computes $q_0$ by integrating over the unobserved signal
+      with Gauss–Hermite quadrature. The result at `specialist_strength=1.0` is
+      $w p_3 + (1-w)q_0$. With a weaker specialist both branches may require integration.
+
+      Use `specialist_region` to break down test scores after prediction. Feeding this flag or other
+      rows from the same scene to the rule would give it information outside this oracle's inputs.
+    oracle_kind: numerical
     primary_knobs: ["specialist_rate", "specialist_strength", "scene_size"]
     intervention_note: >
-      Reduce `specialist_rate` (for example, to `0.05`) or increase `scene_size` to test whether a fusion method
-      still detects and preserves the specialist when only one or two active scenes appear during fitting.
+      At `specialist_rate=0.05` and 16 fitting scenes, the probability of seeing no active scene is
+      $0.95^{16} \approx 44\%$. Compare runs with and without active fitting scenes on fresh test scenes.
     try_parameters: {"specialist_rate": 0.05}
     try_label: "Very rare specialist scenes (5%)"
     sweep:
@@ -1425,23 +1476,29 @@ scenarios:
 
   shared_confusion_panel:
     title: Shared Confusion Panel
-    subtitle: Configurable confusion matrices separating shared and private runner-up class preferences.
+    subtitle: Control which wrong class each model favours on examples of a given class.
     challenge: >
       Extends `multiclass_provider_panel` with exact, controllable matrices for redirecting incorrect predictions.
       By swapping the largest wrong class probability of each model into a specified destination class without
       altering its true class probability or sorted score distribution, this generator isolates how much value
       a multiclass combiner extracts from *which* wrong class each base model prefers.
     model: |
-      Starts from `multiclass_provider_panel` predictions. With probability `strength`, each model $j \in \{0, 1, 2\}$ selects either the shared destination matrix `shared_matrix` (probability $1 - \text{deviation_mix}$) or its own `provider_matrices[j]` (probability `deviation_mix`), draws a wrong destination class $d \neq Y$ proportional to row $Y$, and swaps $p_{j, d}$ with its largest incorrect class score. At the default settings (`strength=0.0`, `shared_matrix=None`), no swaps are injected.
+      Start with [Multiclass Panel & Voting](multiclass_provider_panel.md). With probability `strength`,
+      each model $j$ selects its own `provider_matrices[j]` with probability `deviation_mix` and
+      `shared_matrix` otherwise. It samples a destination from the weights in row $Y$ and swaps
+      that score with its largest wrong-class score, breaking ties at random. Zero rows leave the
+      scores unchanged. By default `strength=0.0`, so no swaps occur.
     roles:
       - ["`provider_0` … `provider_2`", "Three heterogeneous $C$-class base models subject to configurable shared or private wrong class swaps."]
     oracle: |
-      No analytic posterior is exposed in `Dataset`. Use matched controls comparing `strength=0.0` against
-      `strength=1.0`, and `deviation_mix=0.0` (shared confusions) against `deviation_mix=1.0` (private confusions).
+      Evaluate on held-out labels. This generator supports arbitrary destination weights and finite vote
+      counts, and supplies no general posterior. For a fixed continuous case with an exact oracle, see
+      [Similar Classes 3 ↔ 8](similar_classes_38.md).
     oracle_kind: none
     primary_knobs: ["shared_matrix", "strength", "deviation_mix"]
     intervention_note: >
-      Hold all base model margins fixed while turning `strength` from `0.0` to `1.0` with a populated
-      `shared_matrix` to test whether a multiclass combiner leverages the identities of competing classes.
+      Compare `strength=0.0` with `strength=1.0` at the same seed and class count with a populated
+      `shared_matrix`. To vary `deviation_mix`, supply different `provider_matrices` too. When omitted,
+      all three models reuse the shared matrix and the setting has no effect.
     try_parameters: {"n_classes": 3, "strength": 1.0, "shared_matrix": [[0, 1, 0], [1, 0, 0], [0, 0, 0]]}
     try_label: "Three-class symmetric 0 ↔ 1 confusion"

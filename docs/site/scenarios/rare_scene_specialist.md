@@ -4,47 +4,57 @@
   <span class="fb-badge fb-badge--id">rare_scene_specialist</span>
   <span class="fb-badge">Grouped Sampling</span>
   <span class="fb-badge">8 base models · Binary (2 classes)</span>
-  <span class="fb-badge fb-badge--muted">Latent diagnostic only</span>
+  <span class="fb-badge fb-badge--oracle">Bayes oracle by quadrature</span>
 </div>
 
-<p class="fb-lead" markdown="1">Grouped rare event control where one model is exact on 20% of scenes and equal to peers elsewhere.</p>
+<p class="fb-lead" markdown="1">One model reports the true event probability on 20% of scenes. Which scenes are they?</p>
 
-Isolates specialisation at the scene level without confounding from heterogeneity or error correlation across models. All eight models have identical marginal noise scales and independent residuals (`common_error_share=0.0`), except that one hidden model (`provider_3`) outputs the exact latent event probability on a random 20% of scenes. Because active scenes are rare and unlabeled, small fitting sets contain only a handful of specialist scenes, making it hard to identify and weight the specialist reliably.
+A specialist that helps occasionally can be hard to identify in a small fitting sample. Even if we know which model it is, we still need to decide how much to trust it on each new example. An exact event probability can be close to 0.5, so the specialist can still predict the wrong label.
 
 ## Generative Model & Bayes Oracle
 
-Specialisation of `grouped_rare_event` with `heterogeneity=0.0`, `common_error_share=0.0`, `specialist_strength=1.0`, and `specialist_rate=0.20`. On active scenes, the logit of model 3 (`provider_3`) equals the exact generating logit $1.8\,\xi_i$; on all other scenes, all eight models are identically distributed.
+This variant of [Grouped Rare Event](grouped_rare_event.md) uses equal noise scales and
+independent residuals across models. A random 20% of scenes activate model 3 as a specialist.
+On every row in such a scene it reports $\sigma(1.8\,\xi_i)$ exactly. Elsewhere all eight models
+follow the same reporting rule.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
-| `provider_3` | Specialist emitting exact latent probabilities on $20\%$ of scenes; matches peers elsewhere. |
-| `provider_0..2`, `provider_4..7` | Seven homogeneous independent base models. |
+| `provider_3` | Specialist in the default column order. |
+| `provider_0..2`, `provider_4..7` | Seven models observing the same signal with independent noise across models. |
 
 **Bayes-optimal fusion rule**
 
-No closed-form posterior conditioned on the predicted probabilities is stored in `Dataset` because membership
-in active scenes is private. Evaluate on held-out independent scenes and inspect performance stratified by
-`specialist_region`.
+Let $w$ be the probability that the specialist is active given the eight reports on **this row**.
+The oracle infers $w$ by comparing how likely those reports are under the two states. On the active
+branch the specialist's positive-class probability $p_3$ reveals the event probability exactly.
+On the inactive branch, the oracle computes $q_0$ by integrating over the unobserved signal
+with Gauss–Hermite quadrature. The result at `specialist_strength=1.0` is
+$w p_3 + (1-w)q_0$. With a weaker specialist both branches may require integration.
+
+Use `specialist_region` to break down test scores after prediction. Feeding this flag or other
+rows from the same scene to the rule would give it information outside this oracle's inputs.
 
 ## Diagnostic Profile
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/rare_scene_specialist.png" alt="Rare Scene Specialist diagnostic figure">
-  <figcaption markdown="1">**Left:** Shaded bands mark whole scenes where the hidden specialist activates; errors fluctuate sharply across scenes rather than rows. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, and gradient-boosted stacking. **Right:** Sweeping `specialist_rate` shows how the reference baselines respond across controlled parameter values. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** Shaded bands mark whole scenes where the hidden specialist activates; errors fluctuate sharply across scenes rather than rows. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `specialist_rate` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
-| Method | Models used | Fit Brier ↓ | Test Brier ↓ |
+| Method | Models used | Test Brier ↓ | Excess over Oracle |
 | --- | ---: | ---: | ---: |
-| Best single (provider_7) | `1 / 8` | `0.1450` | `0.1756` |
-| Simple average | `8 / 8` | `0.1230` | `0.1422` |
-| Top-N (Brier) | `8 / 8` | `0.1230` | `0.1422` |
-| Caruana (Brier) | `7 / 8` | `0.1218` | `0.1392` |
-| Stacking LR | `8 / 8` | `0.1031` | `0.1342` |
-| Stacking GBDT | `8 / 8` | `0.0803` | `0.1310` |
+| Best single (provider_7) | `1 / 8` | `0.1756` | `+0.0459` |
+| Simple average | `8 / 8` | `0.1422` | `+0.0124` |
+| Top-N (Brier) | `8 / 8` | `0.1422` | `+0.0124` |
+| Caruana (Brier) | `7 / 8` | `0.1392` | `+0.0094` |
+| Stacking LR | `8 / 8` | `0.1342` | `+0.0045` |
+| Stacking GBDT | `8 / 8` | `0.1310` | `+0.0013` |
+| Bayes oracle | `8 / 8` | `0.1298` | — |
 
 ## Controlled Interventions
 
-Reduce `specialist_rate` (for example, to `0.05`) or increase `scene_size` to test whether a fusion method still detects and preserves the specialist when only one or two active scenes appear during fitting.
+At `specialist_rate=0.05` and 16 fitting scenes, the probability of seeing no active scene is $0.95^{16} \approx 44\%$. Compare runs with and without active fitting scenes on fresh test scenes.
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset

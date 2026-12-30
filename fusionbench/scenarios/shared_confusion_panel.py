@@ -4,6 +4,7 @@ import hashlib
 import json
 
 import numpy as np
+from scipy.special import logsumexp, softmax
 
 from fusionbench.scenarios.base import Scenario
 from fusionbench.scenarios.multiclass_provider_panel import (
@@ -124,11 +125,17 @@ class SimilarClasses38(Scenario):
     """Mix a shared 3 ↔ 8 preference with provider-private destinations.
 
     At deviation_mix=1 each provider j targets class j for both 3 and 8.
-    At zero these rows follow the published shared-preference scenario.
+    At zero the models all target the other member of the pair. All three
+    models report continuous probabilities, so their pre-swap logit density
+    is available up to a common change of variables.
     """
 
     task = "multiclass"
     primary_metric = "brier"
+    oracle_description = (
+        "Pointwise posterior under the continuous three-model law, summing over "
+        "difficulty, confusion destinations and possible original class orders."
+    )
 
     def __init__(self, *, deviation_mix=0.0, name=None):
         shared = np.zeros((10, 10))
@@ -143,6 +150,7 @@ class SimilarClasses38(Scenario):
             provider_matrices=private,
             deviation_mix=deviation_mix,
             strength=1.0,
+            votes=(0, 0),
         )
         default_name = (
             f"similar_classes_38_deviation_mix{deviation_mix}"
@@ -160,3 +168,83 @@ class SimilarClasses38(Scenario):
 
     def sample(self, n, rng):
         return self.panel.sample(n, rng)
+
+    def bayes_oracle(self, preds, latent):
+        """Condition on reported probabilities alone, integrating out difficulty.
+
+        Centering log probabilities removes the unknown softmax normalizer.
+        Each class then has the same between-provider covariance on the
+        class-contrast subspace. The change-of-variables factor is invariant
+        to within-provider permutations and cancels across candidate labels.
+        """
+        p = np.asarray(preds, dtype=float)
+        if not np.all(np.isfinite(p) & (p > 0)):
+            raise ValueError("SimilarClasses38 requires positive continuous reports")
+        panel = self.panel
+        logp = np.log(p)
+        z = (logp - logp.mean(axis=2, keepdims=True)) * np.asarray(panel.temperatures)[
+            None, :, None
+        ]
+        covariance = np.full((3, 3), panel.shared_error)
+        np.fill_diagonal(covariance, 1.0)
+        precision = np.linalg.inv(covariance)
+
+        # For label c the mean shift is a (e_c - 1/C)' in centered logits.
+        # Neither the true class score nor the mean shift changes in a swap.
+        # Omit the common quadratic in z here and correct it below.
+        boost = panel.separation * np.asarray(panel.strengths)
+        projection = (precision @ boost) @ z
+        penalty = 0.5 * (1 - 1 / self.n_classes) * (boost @ precision @ boost)
+        scale = panel.hard_scale
+        scores = np.logaddexp(
+            np.log1p(-panel.hard_fraction) + projection - penalty,
+            np.log(panel.hard_fraction) + scale * projection - scale**2 * penalty,
+        )
+        for label, partner in ((3, 8), (8, 3)):
+            scores[:, label] += self._swap_log_factor(z, precision, label, partner)
+        return softmax(scores, axis=1)
+
+    def _swap_log_factor(self, z, precision, label, partner):
+        # If the candidate label is right, each observed wrong maximum must
+        # be at either the paired class or the provider's private destination.
+        wrong = np.flatnonzero(np.arange(self.n_classes) != label)
+        destination = wrong[z[:, :, wrong].argmax(axis=2)]
+        mix = self.panel.deviation_mix
+        probability = (destination == partner) * (1 - mix)
+        probability += (destination == np.arange(3)) * mix
+        rows = np.flatnonzero((probability > 0).all(axis=1))
+        result = np.full(len(z), -np.inf)
+        # Bound working memory independently of the size of the dataset.
+        for start in range(0, len(rows), 512):
+            idx = rows[start : start + 512]
+            correction = _inverse_swap_log_ratio(
+                z[idx], wrong, destination[idx], precision
+            )
+            result[idx] = np.log(probability[idx]).sum(axis=1) + correction
+        return result
+
+
+def _inverse_swap_log_ratio(z, wrong, destination, precision):
+    """Sum relative densities of the 9**3 possible pre-swap reports.
+
+    Each provider may originally have had its wrong maximum at any of the
+    nine wrong classes, including its current position. Permutations preserve
+    squared norms. Only the three cross-provider dot products in the Gaussian
+    quadratic change. Evaluate 9 x 9 pairs before summing jointly over triples.
+    """
+    rows = np.arange(len(z))[:, None, None]
+    models = np.arange(3)[None, :, None]
+    choices = np.arange(len(wrong))[None, None, :]
+    dest = destination[:, :, None]
+    candidates = np.repeat(z[:, :, None, :], len(wrong), axis=2)
+    candidates[rows, models, choices, wrong] = z[rows, models, dest]
+    candidates[rows, models, choices, dest] = z[rows, models, wrong]
+
+    def pair(i, j):
+        products = candidates[:, i] @ candidates[:, j].transpose(0, 2, 1)
+        original = (z[:, i] * z[:, j]).sum(axis=1)
+        return -precision[i, j] * (products - original[:, None, None])
+
+    ratios = pair(0, 1)[:, :, :, None] + pair(0, 2)[:, :, None, :]
+    ratios += pair(1, 2)[:, None, :, :]
+    return logsumexp(ratios, axis=(1, 2, 3))

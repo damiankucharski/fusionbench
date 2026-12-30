@@ -41,8 +41,8 @@ assert bank.fit_preds.shape == (512, 2, 2)
 ### Key Implementation Contracts
 
 - **Deterministic randomness:** Draw *all* random quantities exclusively from the `rng` passed into `sample(n, rng)` (or `sample_split(n, rng, split)` for distribution shift scenarios where fit and test follow different laws).
-- **Optional Bayes oracle:** Override `bayes_oracle(preds, latent)` whenever the conditional posterior $\Pr(Y \mid \mathbf{p}_1, \dots, \mathbf{p}_M)$ has an exact closed form or tractable enumeration. Clearly document what information it conditions on, and ensure it never reads latent variables unavailable to a fusion method unless explicitly marked as a privileged diagnostic.
-- **Process-local registration:** Calling `register_scenario` makes the generator immediately available to `generate_dataset` and `evaluate_dataset` in the current Python session without altering the fixed 30-scenario standard suite.
+- **Optional Bayes oracle:** Override `bayes_oracle(preds, latent)` if you can compute $\Pr(Y \mid \mathbf{p}_1, \dots, \mathbf{p}_M)$ from a row of predictions and the generator law. Document any numerical integration, its accuracy checks and when the function returns `None`. Keep the actual hidden state of each example in separate diagnostics. See [What the oracle knows](methodology.md#what-the-oracle-knows).
+- **Process-local registration:** Calling `register_scenario` makes the generator available to `generate_dataset` in the current Python session without changing the 36 standard scenarios.
 
 ## Verifying a New Generator
 

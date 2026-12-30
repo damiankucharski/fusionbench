@@ -7,8 +7,10 @@ Every dataset in FusionBench is represented by a `Dataset` object pairing a **fi
 | `fit_preds`, `test_preds` | `(N, M, C)` float array | Predicted class probabilities for $N$ instances, $M$ base models, and $C$ classes ($\sum_c p_{i,m,c} = 1$). Binary tasks retain both channels `[P(Y=0), P(Y=1)]`. |
 | `fit_y`, `test_y` | `(N,)` int array | Ground truth class indices in $\{0, \dots, C-1\}$. |
 | `model_ids` | `list[str]` | Ordered identifiers for the $M$ base models along axis 1. |
-| `fit_oracle`, `test_oracle` | `(N, C)` float array or `None` | Exact Bayes-optimal conditional posterior $q^\star(\mathbf{p})$ when available (for post-hoc evaluation of excess risk, never for training). |
+| `fit_oracle`, `test_oracle` | `(N, C)` float array or `None` | Conditional class probabilities given each row of predictions under the split's distribution. Grouped scenarios compute these numerically. Use only for evaluation. |
 | `meta` | `dict` | Scenario parameters, seeds, primary metric, and optional diagnostic group masks (e.g., `scene_id`, `region`, `environment`). |
+
+Check each split's reference separately. A value of `None` means the reference is unavailable for that split. The two configurable multiclass panels supply labels alone for evaluation. In a grouped scenario, extreme settings can also prevent a reliable numerical calculation. See [What the oracle knows](methodology.md#what-the-oracle-knows).
 
 ## Generating Deterministic Splits
 

@@ -58,9 +58,8 @@ class Dataset:
     test_preds: np.ndarray  # [N_test, K, C] float
     test_y: np.ndarray  # [N_test] int
 
-    # The analytic Bayes posterior P(y | predictions) under the data-generating
-    # process: the information-theoretic ceiling, derived independently of any
-    # fusion method's representation. Stored per split as [N, C].
+    # P(y | one row of reports) under the split law, evaluated by formula,
+    # enumeration or numerical integration. Stored per split as [N, C].
     fit_oracle: np.ndarray | None = None
     test_oracle: np.ndarray | None = None
     oracle_description: str = ""

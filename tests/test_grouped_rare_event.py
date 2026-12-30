@@ -44,7 +44,10 @@ def test_standard_seed_slot_and_reference_bank(scenario_id):
             frozen.meta["evaluation_groups"][split]
             == live.meta["evaluation_groups"][split]
         )
-        assert getattr(frozen, f"{split}_oracle") is None
+        np.testing.assert_array_equal(
+            getattr(frozen, f"{split}_oracle"),
+            getattr(live, f"{split}_oracle").astype(np.float32),
+        )
 
 
 @pytest.mark.parametrize("n", [1, 3, 8, 34])

@@ -500,7 +500,7 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
     if scenario_id == "similar_classes_38":
         return _plot_runnerup_matrix(
             ax, fig, bank, "Strongest wrong class matrix",
-            caption="Runner-up wrong class frequencies concentrate sharply on the swapped pair (3 → 8 and 8 → 3), while all other off-diagonal cells stay near uniform.",
+            caption="For true class 3 the largest wrong score always goes to class 8, and conversely. For the other eight classes no swap is applied.",
         )
     if scenario_id == "shared_confusion_panel":
         return _plot_runnerup_matrix(
@@ -1132,8 +1132,8 @@ def render_card_markdown(
     oracle_kind = card["oracle_kind"]
     if oracle_kind == "exact":
         oracle_badge = '<span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>'
-    elif oracle_kind == "latent_only":
-        oracle_badge = '<span class="fb-badge fb-badge--muted">Latent diagnostic only</span>'
+    elif oracle_kind == "numerical":
+        oracle_badge = '<span class="fb-badge fb-badge--oracle">Bayes oracle by quadrature</span>'
     else:
         oracle_badge = '<span class="fb-badge fb-badge--muted">Evaluated on labels</span>'
 

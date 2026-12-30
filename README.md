@@ -1,8 +1,8 @@
 # FusionBench
 
-FusionBench is a controlled benchmark for **classification ensemble fusion**. Each dataset pairs a fitting split and a held-out test split of class probabilities predicted by multiple base models together with ground truth labels. Its deterministic generators isolate specific fusion mechanisms — such as correlated error blocs, noise suppression via negative weights, nonlinear logical gates, conditional routing, shortcut shifts, and sampling grouped by scene — allowing fusion methods to be compared on identical inputs against exact Bayes-optimal references.
+FusionBench is a controlled benchmark for **classification ensemble fusion**. A dataset contains predictions from several classifiers and the corresponding labels, split into fitting and test samples. The generators let you vary, for example, how often classifiers make the same mistakes while keeping individual accuracy fixed.
 
-The standard suite contains **36 scenarios** organized into **seven disjoint mechanism families**, each accompanied by a packaged offline reference dataset for unit checks and a configurable generator for repeated evaluation across seeds.
+The standard suite contains **36 scenarios in seven families**. Each has a packaged example and a generator for repeated draws. All 36 provide a Bayes reference at their default settings. It estimates the probability of each class given the predictions for one example under the known data distribution. Three grouped scenarios use numerical integration. See [what the oracle knows](docs/site/methodology.md#what-the-oracle-knows) for the scope of the comparison.
 
 [Read the documentation and illustrated scenario cards](https://damiankucharski.github.io/fusionbench/).
 

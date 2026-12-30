@@ -20,10 +20,23 @@ The following notation is used consistently across all scenario cards and evalua
 | $Y \in \{0, \dots, C-1\}$ | Ground truth class label; $\mathbf{y} \in \{0,1\}^C$ denotes its one-hot vector, with $y_c = \mathbb{1}[Y = c]$. |
 | $\mathbf{p}_m \in \Delta^{C-1}$ | Predicted class-probability vector of base model $m$, where $\Delta^{C-1} = \{\mathbf{p} \in [0,1]^C : \sum_{c=0}^{C-1} p_c = 1\}$. In binary scenarios, $p_m = p_{m,1}$ denotes the predicted probability of class $1$. |
 | $\mathbf{p} = (\mathbf{p}_1, \dots, \mathbf{p}_M)$ | Full collection of base model predictions for one instance. |
-| $q^\star(\mathbf{p})$ | Exact Bayes-optimal fusion posterior, $q^\star_c(\mathbf{p}) = \Pr(Y = c \mid \mathbf{p}_1, \dots, \mathbf{p}_M)$. |
+| $q^\star(\mathbf{p})$ | Pointwise Bayes posterior, $q^\star_c(\mathbf{p}) = \Pr(Y = c \mid \mathbf{p}_1, \dots, \mathbf{p}_M)$. |
 | $\sigma(z), \; \operatorname{logit}(p)$ | Logistic sigmoid $\sigma(z) = (1 + e^{-z})^{-1}$ and log-odds $\operatorname{logit}(p) = \log\!\frac{p}{1-p}$. |
 | $\Phi^{-1}(a)$ | Inverse standard normal cumulative distribution function (quantile of $\mathcal{N}(0, 1)$ at probability $a$). |
 | $\mathbb{1}[\cdot], \; \mathbf{e}_c, \; I_C$ | Indicator function ($1$ if true, $0$ otherwise), standard basis vector for class $c$, and $C \times C$ identity matrix. |
+
+## What the oracle knows
+
+The oracle knows the generator parameters for the split. Given one row of classifier predictions, it computes the probability of each label. A learned rule has to estimate the relationship from fitting data. Under distribution shift, the test oracle also knows the new distribution. Its performance can therefore be out of reach for a rule fitted on the source alone.
+
+Consider [Grouped Rare Event](scenarios/grouped_rare_event.md). A hidden signal $\xi$ determines how likely a pixel is to contain the target. The models observe noisy versions of that signal. Two probabilities answer different questions:
+
+- The `posterior` field in the dictionary returned by `sample()` gives $\sigma(1.8\,\xi)$ for the signal that generated the label. This lets you inspect the simulator.
+- The **oracle** averages that event probability over signals and specialist states consistent with the observed predictions. It receives no scene ID, activity flag or predictions for neighbouring pixels. A method that uses other rows in the image has more information and needs a different reference.
+
+The three grouped scenarios use Gaussian conditioning and Gauss–Hermite quadrature. Where integration is needed, the implementation doubles the number of nodes from 16 up to 256, checking whether successive probability estimates agree to $10^{-12}$ in absolute terms. This checks convergence without providing a rigorous bound on the error. A split can have no oracle if probabilities saturate at zero or one, the calculation becomes numerically unstable or the check fails.
+
+In [Similar Classes 3 ↔ 8](scenarios/similar_classes_38.md), the hidden choices are discrete. The oracle can sum over difficulty and the possible swaps of continuous class scores. The general [Shared Confusion Panel](scenarios/shared_confusion_panel.md) can also produce vote counts and arbitrary destination weights. It supplies no oracle.
 
 ## Excess Risk Decomposition
 
@@ -33,9 +46,9 @@ $$
 \mathcal{L}_{\text{Brier}}(\hat{\mathbf{p}}, \mathbf{y}) = \frac{1}{N} \sum_{i=1}^{N} \sum_{c=0}^{C-1} \bigl(\hat{p}_{i,c} - \mathbb{1}[y_i = c]\bigr)^2.
 $$
 
-For binary classification ($C = 2$), both class channels enter symmetrically, so $\mathcal{L}_{\text{Brier}}$ equals twice the squared error of the positive class. Some scenarios additionally declare `log_loss` or `macro_f1` as their task-specific primary metric in metadata; reporting class-summed Brier uniformly across the catalog keeps binary and multiclass losses directly comparable.
+For binary classification ($C = 2$), both class channels enter symmetrically, so $\mathcal{L}_{\text{Brier}}$ equals twice the mean squared error of the positive class. Comparing raw losses across tasks still requires care. A uniform forecast incurs loss $1-1/C$, which depends on the number of classes.
 
-Whenever a scenario defines a tractable joint distribution over $(\mathbf{p}, Y)$, the generator computes the exact Bayes-optimal posterior $q^\star(\mathbf{p})$. Because Brier loss is strictly proper, the expected test risk of any learned fusion rule $\hat{f}$ decomposes cleanly into irreducible uncertainty plus **excess Brier risk**:
+For a fixed fusion rule $\hat{f}$ applied to a fresh row, the expected Brier loss separates into irreducible uncertainty given that row and **excess Brier risk**:
 
 $$
 \mathbb{E}\bigl[\mathcal{L}_{\text{Brier}}(\hat{f}(\mathbf{p}), \mathbf{y})\bigr]
@@ -44,7 +57,7 @@ $$
 \underbrace{\mathbb{E}\bigl[\|\hat{f}(\mathbf{p}) - q^\star(\mathbf{p})\|_2^2\bigr]}_{\text{Excess fusion risk}}.
 $$
 
-Measuring excess risk removes baseline task difficulty and directly quantifies how much room for improvement remains.
+The cross term vanishes because $\mathbb{E}[\mathbf{y}\mid\mathbf{p}]=q^\star(\mathbf p)$. This calculation concerns expected loss. A fitted rule can score better than the oracle against the realised labels of a small test set. On the scenario cards, “Excess over Oracle” is the difference between two Brier scores computed on the same realised labels. The mean squared distance to the oracle, reported separately as `test_expected_excess_brier`, is always nonnegative. See [Scoring metrics](evaluation.md#scoring-metrics-inference-sparsity) for the corresponding output columns.
 
 ## Separating Failure Modes in Practice
 
@@ -60,15 +73,15 @@ flowchart LR
 ### 1. Probing Expressivity Limits
 Before tuning an optimiser, verify whether the hypothesis class can represent the target interaction at all:
 
-- **Linear and additive combiners** (such as logistic stacking) closely track the oracle on `committee`, `miscalibration`, `correlated`, and `calibrated_suppressor`, but hit an irreducible bias wall on rules that are not linearly separable such as `two_pathways`, `compound`, `parity`, `native_switch`, and `gated_experts`.
+- **Linear and additive combiners** depend on their inputs. Logistic regression on log odds can represent a sum of log odds. Logistic regression on raw probabilities generally cannot. Compare both on `committee` before interpreting a gap as an optimisation problem.
 - **Nonnegative and monotone combiners** (such as probability averages, simplex weights, and monotone `min`/`max` lattices) cannot solve `calibrated_suppressor` (which requires a negative weight once the noise correlation exceeds $0.5$) or `parity` (which is non-monotone).
-- **Channel-independent combiners** (sharing one weight for each base model across all classes) cannot exploit off-diagonal confusion signatures in `similar_classes_38` or `shared_confusion_panel`.
+- **Class-specific evidence.** A weighted mean with one fixed weight per model cannot transfer a contribution from class 8 directly to class 3. In `similar_classes_38`, compare it with a stacker that can learn from every class score. Changing where the wrong scores land can still change the loss of the mean.
 
 ### 2. Isolating Search vs. Representation
-When a hypothesis class *is* expressive enough to represent $q^\star(\mathbf{p})$ — for example, a tree-based genetic programming method such as **OKAPI** on `two_pathways`, `native_switch`, or `compositional_switch` — any remaining gap on the fitting set itself diagnoses a **search bottleneck** rather than a representational defect.
+Start with a known rule expressible by the method under test. Score it under the same fitting objective and constraints as the candidates returned by search. If search consistently misses this attainable score, vary the search budget. A gap to the population oracle alone is inconclusive, since fitting on a finite sample can favour a different rule.
 
 - Planted operator scenarios (`native_switch`, `native_close_switch`, `compositional_switch`) expose the exact threshold or composition rule among anonymous distractors, letting you measure whether mutation, crossover, or local parameter search actually discovers and retains the target structure at a fixed evaluation budget.
-- Comparing a candidate method against a matched additive control on identical inputs (`mixing=1.0` or `law="logit"`) verifies that algorithmic modifications improve structural discovery without sacrificing performance on linear laws.
+- Compare against a matched additive control on identical inputs (`mixing=1.0` or `law="logit"`) to check whether a modification helps on the planted structure at the expense of performance on linear laws.
 
 ### 3. Auditing Selection and Overfitting on Finite Data
 Even when an algorithm discovers a strong candidate, finite fitting sets can cause **selection overfitting** (*the optimiser's curse*):
@@ -76,7 +89,7 @@ Even when an algorithm discovers a strong candidate, finite fitting sets can cau
 - `redundant_pool` pairs a null arm (where one anchor is already Bayes-optimal among 15 distractors) with a matched positive control (`positive_control=True`). A selection criterion that stays conservative on the null arm must also retain power to adopt the genuinely informative candidate on the positive arm.
 - `needle` scales distractor count to 97 of 100 models, exposing unregularised dense stacking.
 - `stratified_pool` holds both splits perfectly balanced and identically distributed, demonstrating that expressive search can still lose to simple averaging purely through estimation variance when specialisation is weak.
-- `grouped_rare_event` and `rare_scene_specialist` compress hundreds of correlated rows into a small number of independent scenes, reproducing the discrepancy between validation and test performance observed in dense medical and remote sensing segmentation.
+- In `grouped_rare_event` and `rare_scene_specialist`, increasing `scene_size` at fixed row count reduces the number of independent scenes. Compare the variation in selected models and test loss across seeds. The single-row oracle stays the same as a function of its inputs.
 
 ### 4. Stress-Testing Deployment Transfer
 A rule that dominates in distribution can fail severely when deployment conditions change:

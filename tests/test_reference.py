@@ -37,11 +37,9 @@ def test_frozen_banks_cover_the_standard_suite_and_match_generators():
             for field in ("preds", "oracle"):
                 arr = getattr(frozen, f"{split}_{field}")
                 source = getattr(live, f"{split}_{field}")
-                if source is None:
-                    assert arr is None
-                else:
-                    assert arr.dtype == np.float32
-                    np.testing.assert_allclose(arr, source, atol=1e-6, rtol=1e-6)
+                assert source is not None, (scenario_id, split, field)
+                assert arr is not None and arr.dtype == np.float32
+                np.testing.assert_allclose(arr, source, atol=1e-6, rtol=1e-6)
 
 
 def test_unknown_id_does_not_resolve_a_path():

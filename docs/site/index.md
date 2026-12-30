@@ -4,7 +4,7 @@
 
 **Controlled prediction banks for diagnosing classification ensemble fusion.**
 
-Standard ensemble benchmarks conflate model quality, error correlation, nonlinear interaction, overfitting on finite samples, and deployment shift into a single test score. **FusionBench** operates directly in the space of class probabilities predicted by base models, allowing you to isolate individual fusion mechanisms, vary their severity deterministically, and measure how close any combiner comes to the exact Bayes-optimal rule.
+**FusionBench** generates class probabilities and labels for testing ensemble methods. For example, you can increase the correlation between models' errors while keeping their individual accuracies fixed. Comparing a fusion method with the Bayes oracle helps distinguish a loss of information in the inputs from a failure to use that information.
 
 </div>
 
@@ -15,7 +15,7 @@ Suppose an ensemble combiner underperforms on a classification task. Was the fus
 FusionBench separates these failure modes by treating the collection of probability vectors predicted by the base models, $\mathbf{p}_1, \dots, \mathbf{p}_M$ (each summing to $1$ across the $C$ classes), as the controlled experimental unit:
 
 - **Isolated mechanisms** — 36 standard scenarios spanning 7 disjoint families of ensemble phenomena, plus 2 configurable multiclass confusion generators.
-- **Exact Bayes references** — Closed-form conditional posteriors $q^\star(\mathbf{p}_1, \dots, \mathbf{p}_M) = \Pr(Y \mid \mathbf{p}_1, \dots, \mathbf{p}_M)$ wherever tractable, turning raw loss into measurable *excess risk*.
+- **Bayes references** — Each standard scenario provides the conditional class probabilities given one row of predictions at its default settings. The three grouped scenarios use numerical integration. [What the oracle knows](methodology.md#what-the-oracle-knows) explains how to interpret this reference.
 - **Deterministic interventions** — Every generator exposes clean parameters (correlation, fault rate, operating point spread, rare region prevalence, prior shift, shortcut reversal, scene clustering) paired across seeds.
 - **Reproducible baselines & sparsity tracking** — Built-in evaluation against simple averaging, Top-N selection, Caruana greedy ensemble selection, logistic and logit stacking, and gradient boosted stacking on identical splits, reporting both predictive loss and inference sparsity (`n_models_used`).
 

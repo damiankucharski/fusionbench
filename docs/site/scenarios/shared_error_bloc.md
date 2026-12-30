@@ -4,46 +4,56 @@
   <span class="fb-badge fb-badge--id">shared_error_bloc</span>
   <span class="fb-badge">Grouped Sampling</span>
   <span class="fb-badge">8 base models · Binary (2 classes)</span>
-  <span class="fb-badge fb-badge--muted">Latent diagnostic only</span>
+  <span class="fb-badge fb-badge--oracle">Bayes oracle by quadrature</span>
 </div>
 
-<p class="fb-lead" markdown="1">Grouped rare event control isolating a six-model correlated error bloc at equal marginal quality.</p>
+<p class="fb-lead" markdown="1">Six classifiers share most of their noise. Two equally accurate classifiers have independent noise.</p>
 
-Isolates error correlation across models inside rare event data grouped by scene. Setting `heterogeneity=0.0` and `specialist_strength=0.0` removes quality spread and scene specialisation, leaving six models sharing 85% of their residual variance (`common_error_share=0.85`) alongside two independent models of identical marginal accuracy. Tests whether a fusion method discounts the redundant bloc without overfitting scarce scenes.
+Six similar predictions can look like strong evidence even when they reflect a single shared error. Individual accuracy gives no reason to favour one model over another here. Can a fusion method recognise which models contribute independent evidence from a small sample of scenes?
 
 ## Generative Model & Bayes Oracle
 
-Specialisation of `grouped_rare_event` with equal marginal noise scales (`heterogeneity=0.0`, so $d_m = 1$ for all $m$), no hidden specialist (`specialist_strength=0.0`), `bloc_size=6`, and `common_error_share=0.85` inside the first six latent models (while preserving `scene_error_share=0.85` across rows within each scene).
+Start with [Grouped Rare Event](grouped_rare_event.md), set all noise scales to one
+(`heterogeneity=0.0`) and disable the specialist (`specialist_strength=0.0`).
+Two distinct parameters default to 0.85. `common_error_share` controls the fraction of noise
+variance shared by the first six models on a row. `scene_error_share` controls the fraction
+that persists across rows of a scene for any one model.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
-| `provider_0` … `provider_5` | Six models of equal quality sharing $85\%$ of their residual variance across scenes. |
-| `provider_6`, `provider_7` | Two independent models with the exact same marginal noise scale. |
+| `provider_0` … `provider_5` | The six models in the correlated group in the default column order. |
+| `provider_6`, `provider_7` | Their residuals are independent of one another and of the group. All eight models observe the same signal. |
 
 **Bayes-optimal fusion rule**
 
-No closed-form posterior conditioned on the predicted probabilities is exposed in `Dataset`; evaluate on
-held-out independent scenes using Brier loss and compare against unweighted averaging and regularised stacking.
+With no specialist effect, the oracle needs only one Gaussian conditional distribution for the
+hidden signal $\xi$ given the eight logits on a row. It accounts for their covariance and integrates
+$\sigma(1.8\,\xi)$ by Gauss–Hermite quadrature. It never observes the signal itself.
+
+At these equal noise scales, a group of $b$ models with residual correlation $\rho$ provides
+$b/[1+(b-1)\rho]$ times as much precision about $\xi$ as one model. For six models at
+$\rho=0.85$, that is about **1.14 independent models**. Each of the other two contributes one.
 
 ## Diagnostic Profile
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/shared_error_bloc.png" alt="Shared Error Bloc diagnostic figure">
-  <figcaption markdown="1">**Left:** Pairwise correlation within each class separates the six-model shared error bloc from the two independent models. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, and gradient-boosted stacking. **Right:** Sweeping `common_error_share` shows how the reference baselines respond across controlled parameter values. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** Pairwise correlation within each class separates the six-model shared error bloc from the two independent models. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `common_error_share` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
-| Method | Models used | Fit Brier ↓ | Test Brier ↓ |
+| Method | Models used | Test Brier ↓ | Excess over Oracle |
 | --- | ---: | ---: | ---: |
-| Best single (provider_7) | `1 / 8` | `0.1450` | `0.1756` |
-| Simple average | `8 / 8` | `0.1419` | `0.1628` |
-| Top-N (Brier) | `3 / 8` | `0.1325` | `0.1575` |
-| Caruana (Brier) | `5 / 8` | `0.1313` | `0.1541` |
-| Stacking LR | `8 / 8` | `0.1159` | `0.1418` |
-| Stacking GBDT | `8 / 8` | `0.0936` | `0.1440` |
+| Best single (provider_7) | `1 / 8` | `0.1756` | `+0.0406` |
+| Simple average | `8 / 8` | `0.1628` | `+0.0278` |
+| Top-N (Brier) | `3 / 8` | `0.1575` | `+0.0225` |
+| Caruana (Brier) | `5 / 8` | `0.1541` | `+0.0191` |
+| Stacking LR | `8 / 8` | `0.1418` | `+0.0067` |
+| Stacking GBDT | `8 / 8` | `0.1440` | `+0.0089` |
+| Bayes oracle | `8 / 8` | `0.1350` | — |
 
 ## Controlled Interventions
 
-Sweep `bloc_size` from `0` (all independent) to `6` or `8` while keeping individual model quality unchanged to isolate the interaction between scene clustering and redundancy across models.
+Sweep `bloc_size` from `0` (independent residuals across models) to `6` or `8`. Check how much of the change in loss is also present in the oracle. The oracle can lose information as the group grows, even though individual model quality stays fixed in the population.
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset

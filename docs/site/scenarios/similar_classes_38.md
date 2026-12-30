@@ -4,48 +4,67 @@
   <span class="fb-badge fb-badge--id">similar_classes_38</span>
   <span class="fb-badge">Error Dependence</span>
   <span class="fb-badge">3 base models · Multiclass (10 classes)</span>
-  <span class="fb-badge fb-badge--muted">Evaluated on labels</span>
+  <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
 </div>
 
-<p class="fb-lead" markdown="1">Ten-class pool with a targeted confusion between classes 3 and 8.</p>
+<p class="fb-lead" markdown="1">Can the identity of a model's strongest wrong prediction help recover the true class?</p>
 
-Probes whether a multiclass fusion method can exploit off-diagonal confusion structure rather than combining each class channel independently. Three heterogeneous base models classify ten synthetic classes; on affected instances of class 3 (or 8), each model swaps its largest incorrect class probability into class 8 (or 3), preserving the probability assigned to the true class while creating a signature across classes that full multinomial stacking can learn.
+Imagine three classifiers that often confuse a 3 with an 8. When the label is 3, each classifier puts its largest wrong-class score on 8. This can be its highest score overall. The reverse happens for an 8. Changing which class gets that score preserves each classifier's Brier loss on every example. It can still change what the three predictions tell us together.
 
 ## Generative Model & Bayes Oracle
 
-Built atop `shared_confusion_panel` with $C = 10$ classes, three heterogeneous base models (continuous, 31 votes, and 7 votes), `strength=1.0`, and symmetric confusion target $3 \leftrightarrow 8$. For each instance with $Y \in \{3, 8\}$, each model swaps its largest incorrect class probability into the paired class (with probability $1 - \text{deviation_mix}$) or into a destination class $j$ private to model $j \in \{0, 1, 2\}$ (with probability `deviation_mix`), leaving $p_{j,Y}$ and the sorted probability multiset unchanged.
+Draw a label uniformly from 0 to 9. Each model starts with Gaussian logit noise of unit variance.
+For a given class, the noise has correlation 0.65 across models. Different classes have independent noise.
+Add $6s_j$ to the true-class logit of model $j$, reducing this boost to $0.55 \times 6s_j$ on the
+15% of examples drawn as hard. All three models see the same difficulty. Each divides its logits by
+$T_j$ and applies softmax. All three report continuous probabilities.
+
+For labels 3 and 8, swap the largest wrong-class probability with the score at a chosen destination.
+Model $j$ independently chooses the other member of the pair with probability $1-d$ and class $j$
+with probability $d$ (`deviation_mix`). If the largest wrong score is already there, nothing moves.
+The other eight labels undergo no swaps.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
-| `provider_0` | Strongest continuous 10-class model (strength $1.0$, temperature $1.5$). |
-| `provider_1` | Intermediate discrete model reporting proportions over $31$ votes (strength $0.9$). |
-| `provider_2` | Coarse discrete model reporting proportions over $7$ votes (strength $0.8$). |
+| `provider_0` | Strength $s_0=1.0$, temperature $T_0=1.5$, private destination 0. |
+| `provider_1` | Strength $s_1=0.9$, temperature $T_1=1.0$, private destination 1. |
+| `provider_2` | Strength $s_2=0.8$, temperature $T_2=0.75$, private destination 2. |
 
 **Bayes-optimal fusion rule**
 
-No closed-form Bayes posterior conditioned on the predicted probabilities is exposed in `Dataset` because
-latent instance difficulty, shared Gaussian logit noise, and multinomial vote quantisation interact jointly.
-Evaluate against held-out test labels overall and restricted to classes 3 and 8.
+Consider 3 as a possible label. At $d=0$ every model must put its largest score outside class 3
+on class 8. If one fails this check, the likelihood of 3 is zero. Otherwise the winning wrong score
+could have come from any of nine positions, including 8 itself. The oracle considers every such
+combination across the three models. For general $d$, it weights the compatible destinations for
+each model by $1-d$ or $d$.
+
+For each possible original report $p_j$, the oracle reconstructs centred logits
+$z_{jc}=T_j(\log p_{jc}-\frac{1}{10}\sum_k \log p_{jk})$. It evaluates their **joint** Gaussian
+density on the centred subspace, accounting for shared noise. It sums over possible swaps and
+both difficulty levels, then normalises the ten label likelihoods under the uniform prior.
+This calculation is exact for continuous reports. The more general
+[Shared Confusion Panel](shared_confusion_panel.md) also supports discrete votes.
 
 ## Diagnostic Profile
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/similar_classes_38.png" alt="Similar Classes 3 ↔ 8 diagnostic figure">
-  <figcaption markdown="1">**Left:** Runner-up wrong class frequencies concentrate sharply on the swapped pair (3 → 8 and 8 → 3), while all other off-diagonal cells stay near uniform. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, and gradient-boosted stacking. **Right:** Sweeping `deviation_mix` shows how the reference baselines respond across controlled parameter values. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** For true class 3 the largest wrong score always goes to class 8, and conversely. For the other eight classes no swap is applied. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `deviation_mix` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
-| Method | Models used | Fit Brier ↓ | Test Brier ↓ |
+| Method | Models used | Test Brier ↓ | Excess over Oracle |
 | --- | ---: | ---: | ---: |
-| Best single (provider_1) | `1 / 3` | `0.0685` | `0.0678` |
-| Simple average | `3 / 3` | `0.0682` | `0.0710` |
-| Top-N (Brier) | `2 / 3` | `0.0628` | `0.0670` |
-| Caruana (Brier) | `2 / 3` | `0.0619` | `0.0645` |
-| Stacking LR | `3 / 3` | `0.0064` | `0.0185` |
-| Stacking GBDT | `3 / 3` | `0.0004` | `0.0189` |
+| Best single (provider_2) | `1 / 3` | `0.0638` | `+0.0563` |
+| Simple average | `3 / 3` | `0.0664` | `+0.0588` |
+| Top-N (Brier) | `2 / 3` | `0.0575` | `+0.0499` |
+| Caruana (Brier) | `2 / 3` | `0.0577` | `+0.0501` |
+| Stacking LR | `3 / 3` | `0.0174` | `+0.0099` |
+| Stacking GBDT | `3 / 3` | `0.0196` | `+0.0120` |
+| Bayes oracle | `3 / 3` | `0.0076` | — |
 
 ## Controlled Interventions
 
-Compare `deviation_mix=0.0` (all three models share the 3 ↔ 8 confusion) with `deviation_mix=1.0` (private wrong destinations for each model) and inspect Brier loss on classes 3 and 8, where gains from cross-class stacking concentrate.
+Compare `deviation_mix=0.0` with `deviation_mix=1.0` on the same examples. Check that individual Brier losses stay fixed. Compare the mean, stacking and the oracle on all labels and on the 3 and 8 subset. A method that improves on this subset may also make more mistakes on other labels.
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset
