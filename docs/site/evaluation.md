@@ -52,7 +52,7 @@ $$
 For binary classification ($C = 2$), this equals twice the mean squared error of the positive class. When a [test oracle](methodology.md#what-the-oracle-knows) is available, two columns distinguish how the method performed on this draw from how closely its probabilities match the reference:
 
 - **`regret`** compares the method and oracle on the observed test labels using the scenario's primary metric. For Brier loss this is the method's loss minus the oracle's loss. Sampling variation can make it negative.
-- **`test_expected_excess_brier`** averages the sum of squared differences between the method's and oracle's probabilities across test examples. It estimates the excess Brier risk without using the realised test labels. It is always nonnegative when defined.
+- **`test_expected_excess_brier`** averages the sum of squared differences between the method's and oracle's probabilities across test examples. It estimates the excess Brier risk without using the realised test labels. It is always nonnegative when defined. The risk interpretation assumes pointwise prediction on new observations. The same oracle evaluated within a [hidden subgroup](methodology.md#what-counts-as-an-observation) can have a different interpretation. A posterior also does not by itself specify the decision threshold that maximizes macro-F1.
 
 Other outputs include:
 

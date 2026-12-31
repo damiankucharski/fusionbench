@@ -1,12 +1,9 @@
-"""Mixture-of-experts pathology (input-dependent routing; TPOT-favouring).
+"""Input-dependent routing between two experts.
 
-A latent region ``z`` decides which expert is informative about the label, and a
-separate *selector* model reveals ``z``. The Bayes optimum is an input-dependent
-convex mixture ``(1-S) * E1 + S * E2`` — neither a fixed weighted average nor a
-confidence-based min/max/selection. Tree-based AutoML (which can split on the
-selector) is expected to win; OKAPI's fixed-weight and confidence-routing
-operators only partially capture it. Included as an honest counterexample where
-OKAPI is *not* the right tool.
+The selector is evidence about the region. Conditional on either region, the
+two expert targets are independent fair bits. Their reports therefore add
+no information about the region. Each report is calibrated on its own target
+by accounting for the two clipping events before forming the mixture.
 """
 
 from __future__ import annotations
@@ -23,7 +20,7 @@ class GatedExperts(Scenario):
     """Generate two regional specialists and an observed noisy selector.
 
     Jacobs et al. (1991) trained a gate to allocate inputs among experts.
-    In this generator, a calibrated selector estimates the probability of the
+    In this generator, the selector supplies evidence about the
     active region, giving a known input-dependent mixture for comparison.
     Jacobs et al., "Adaptive Mixtures of Local Experts" (1991),
     https://doi.org/10.1162/neco.1991.3.1.79.
@@ -31,7 +28,9 @@ class GatedExperts(Scenario):
 
     task = "binary"
     expected_winners: ClassVar[list[str]] = ["okapi", "tpot"]
-    oracle_description = "input-dependent mixture: (1-S)*E1 + S*E2"
+    oracle_description = (
+        "(1-S)*E1 + S*E2 using selector and expert posteriors after censoring"
+    )
 
     def __init__(self, acc_select: float = 0.92, acc_expert: float = 0.90, **kw):
         super().__init__(acc_select=acc_select, acc_expert=acc_expert, **kw)
@@ -65,5 +64,6 @@ class GatedExperts(Scenario):
 
     def bayes_oracle(self, preds, latent):
         p1 = preds[:, :, 1]
-        s, ea, eb = p1[:, 0], p1[:, 1], p1[:, 2]
+        s = cal.sigmoid(cal.detector_log_ratio(p1[:, 0], self.acc_select))
+        ea, eb = cal.sigmoid(cal.detector_log_ratio(p1[:, 1:], self.acc_expert)).T
         return cal.to_binary_proba((1.0 - s) * ea + s * eb)

@@ -56,16 +56,12 @@ def _integer_min(value, minimum: int, name: str) -> int:
 
 
 class DifficultyCorrelation(Scenario):
-    """Row-dependent error correlation inferred solely from within-row dispersion.
+    """Infer a latent error regime from the mean and spread of reports.
 
-    Each row is either easy (independent Gaussian noise across base models,
-    higher accuracy) or hard (strongly equicorrelated Gaussian noise across all
-    base models, lower accuracy). The difficulty indicator is unobserved at
-    prediction time, yet the within-row variance of the reported logits reveals
-    whether tight agreement comes from genuine independent confirmation or from
-    a shared hard-row error mode. No linear function of logits can separate the
-    two regimes, whereas nonlinear combiners that inspect cross-model spread
-    can dampen confidence selectively on correlated hard rows.
+    With positive signal in both regimes, their likelihood differences have
+    the same sign as the sum of report logits. Dispersion can therefore
+    improve probability estimates while leaving the Bayes decision unchanged.
+    At zero hard correlation dispersion cancels from the posterior.
     """
 
     task = "binary"
@@ -134,7 +130,13 @@ class DifficultyCorrelation(Scenario):
         return scores, y, {"hard": hard, "raw": raw}
 
     def _regime_log_density(
-        self, mean_t: np.ndarray, ss_t: np.ndarray, *, sign: float, strength: float, corr: float
+        self,
+        mean_t: np.ndarray,
+        ss_t: np.ndarray,
+        *,
+        sign: float,
+        strength: float,
+        corr: float,
     ) -> np.ndarray:
         k = self.k
         lam_mean = 1.0 + (k - 1) * corr
@@ -162,7 +164,11 @@ class DifficultyCorrelation(Scenario):
                 mean_t, ss_t, sign=1.0, strength=self.hard_strength, corr=self.hard_corr
             )
             lp0 = self._regime_log_density(
-                mean_t, ss_t, sign=-1.0, strength=self.hard_strength, corr=self.hard_corr
+                mean_t,
+                ss_t,
+                sign=-1.0,
+                strength=self.hard_strength,
+                corr=self.hard_corr,
             )
         else:
             log_easy = np.log(1.0 - self.hard_fraction)

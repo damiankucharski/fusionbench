@@ -9,6 +9,7 @@ import numpy as np
 from scipy.special import softmax
 
 from fusionbench.scenarios.base import Scenario
+from fusionbench.scenarios.calibrated import log_report_probabilities
 
 
 def _integer_min(value, minimum: int, name: str) -> int:
@@ -130,10 +131,7 @@ class HighDimMulticlass(Scenario):
         return self.n_good
 
     def bayes_oracle(self, preds: np.ndarray, latent: dict) -> np.ndarray:
-        good = np.maximum(
-            np.asarray(preds[:, : self.n_good, :], dtype=float), np.finfo(float).tiny
-        )
-        logp = np.log(good)
+        logp = log_report_probabilities(preds[:, : self.n_good])
         centered = logp - logp.mean(axis=-1, keepdims=True)
         # Equicorrelated Gaussian precision weight: 1 / (1 + (n_good - 1) * corr).
         denom = 1.0 + (self.n_good - 1) * self.corr

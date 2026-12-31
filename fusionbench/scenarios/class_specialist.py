@@ -9,6 +9,7 @@ import numpy as np
 from scipy.special import softmax
 
 from fusionbench.scenarios.base import Scenario
+from fusionbench.scenarios.calibrated import log_report_probabilities
 
 
 def _nonneg_real(value, name: str) -> float:
@@ -106,15 +107,16 @@ class ClassSpecialist(Scenario):
         return probs, y, {"logits": logits}
 
     def bayes_oracle(self, preds: np.ndarray, latent: dict) -> np.ndarray:
-        safe = np.maximum(np.asarray(preds, dtype=float), np.finfo(float).tiny)
-        logp = np.log(safe)
-        centered = logp - logp.mean(axis=-1, keepdims=True)
-        # Sum centered generalist log-probabilities for each candidate class y.
-        gen_evidence = self.generalist_strength * centered[
-            :, : self.k_generalists, :
-        ].sum(axis=1)
-        # Specialist r contributes s_spec * centered[:, k_gen + r, r] to class r.
-        spec_slice = centered[:, self.k_generalists :, :]
-        spec_diag = np.diagonal(spec_slice, axis1=1, axis2=2)
-        spec_evidence = self.specialist_strength * spec_diag
-        return softmax(gen_evidence + spec_evidence, axis=-1)
+        evidence = np.zeros((len(preds), self.n_classes))
+        if self.generalist_strength:
+            logp = log_report_probabilities(preds[:, : self.k_generalists])
+            # Each generalist contributes the same offset to every class.
+            evidence += self.generalist_strength * logp.sum(axis=1)
+        if self.specialist_strength:
+            logp = log_report_probabilities(preds[:, self.k_generalists :])
+            # Each class uses a different specialist, so its offset must be removed.
+            centered = logp - logp.mean(axis=-1, keepdims=True)
+            evidence += self.specialist_strength * np.diagonal(
+                centered, axis1=1, axis2=2
+            )
+        return softmax(evidence, axis=-1)

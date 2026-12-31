@@ -9,11 +9,11 @@
 
 <p class="fb-lead" markdown="1">Conjunctive label ($Y = \text{presence} \land \text{safe}$) requiring a veto gate over false alarms.</p>
 
-Isolates multiplicative conjunction between two distinct groups of detectors: three models detect signal presence and three detect whether the case is safe. A high presence score must be vetoed whenever safety fails. Because linear averaging trades high presence off against low safety, it predicts roughly 0.5 on unsafe alarms where the true probability is near zero; min-like or multiplicative gates recover the veto.
+Three detectors estimate presence and three estimate safety. If the two groups give posterior probabilities 0.99 and 0.01, their mean is 0.5. The probability that both conditions hold is only 0.0099 under the default prior.
 
 ## Generative Model & Bayes Oracle
 
-Draw independent latent bits $A, B \sim \operatorname{Bernoulli}(0.5)$ representing presence ($A$) and safety ($B$), and set $Y = A \land B$. Each condition is observed by `rep` $= 3$ conditionally independent calibrated Gaussian detectors: $p_{A,i}$ with `acc_detect` $= 0.85$ and $p_{B,i}$ with `acc_veto` $= 0.88$. Optional `positive_prevalence` and `decisive_fraction` reweight the Boolean pattern prior.
+Draw independent latent bits $A, B \sim \operatorname{Bernoulli}(0.5)$ representing presence ($A$) and safety ($B$), and set $Y = A \land B$. Each condition is observed by `rep` $= 3$ conditionally independent clipped Gaussian detectors: $p_{A,i}$ with `acc_detect` $= 0.85$ and $p_{B,i}$ with `acc_veto` $= 0.88$. Optional `positive_prevalence` and `decisive_fraction` reweight the Boolean pattern prior.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
@@ -25,15 +25,15 @@ Draw independent latent bits $A, B \sim \operatorname{Bernoulli}(0.5)$ represent
 
 **Bayes-optimal fusion rule**
 
-Aggregate the replicate detectors of each condition via log-odds summation to form $\hat{p}_A$ and $\hat{p}_B$; under the default prior of independent bits, the Bayes posterior is their product:
+For each bit $j$, sum the [committee log likelihood ratios](committee.md) of its detectors. Each contribution $\ell_{s_j}$ equals the logit inside the clipping interval and uses the Gaussian tail probability at either endpoint. With independent fair bits, $\hat p_j=\sigma(\sum_i\ell_{s_j}(p_{j,i}))$.
+
+Both presence and safety must hold. Under the default prior,
 
 $$
-q^\star(\mathbf{p}) = \hat{p}_A \cdot \hat{p}_B,
-\qquad \hat{p}_A = \sigma\!\left(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{A,i})\right),
-\quad \hat{p}_B = \sigma\!\left(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{B,i})\right).
+q^\star(\mathbf p)=\hat p_A\hat p_B.
 $$
 
-When prevalence or decisive fraction controls are active, the oracle integrates detector likelihoods over the reweighted Boolean state prior.
+Changing `positive_prevalence` or `decisive_fraction` reweights the Boolean patterns. The oracle then sums the likelihoods of positive patterns under that prior and divides by the likelihood of all patterns.
 
 ## Diagnostic Profile
 

@@ -6,10 +6,10 @@ from numbers import Integral, Real
 from typing import ClassVar
 
 import numpy as np
-from scipy.special import expit
+from scipy.special import expit, softmax
 
 from fusionbench.scenarios.base import Scenario
-from fusionbench.scenarios.calibrated import acc_to_strength
+from fusionbench.scenarios.calibrated import acc_to_strength, log_report_probabilities
 
 
 def _integer_min(value, minimum: int, name: str) -> int:
@@ -129,10 +129,7 @@ class NoisyFitLabels(Scenario):
         if split not in ("fit", "test"):
             raise ValueError("latent['split'] must be 'fit' or 'test'")
         noise = self.test_label_noise if split == "test" else self.fit_label_noise
-        good = np.maximum(
-            np.asarray(preds[:, : self.n_good, :], dtype=float), np.finfo(float).tiny
-        )
-        logits = np.log(good[:, :, 1]) - np.log(good[:, :, 0])
-        q_clean = expit(logits.sum(axis=1))
-        q_obs = (1.0 - noise) * q_clean + noise * (1.0 - q_clean)
-        return np.stack([1.0 - q_obs, q_obs], axis=-1)
+        logp = log_report_probabilities(preds[:, : self.n_good])
+        # Normalize both classes directly so a near-certain label retains its tail.
+        clean = softmax(logp.sum(axis=1), axis=1)
+        return (1.0 - noise) * clean + noise * clean[:, ::-1]

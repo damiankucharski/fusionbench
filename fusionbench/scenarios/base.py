@@ -70,7 +70,12 @@ class Scenario(ABC):
         return self.sample(n, rng)
 
     def bayes_oracle(self, preds: np.ndarray, latent: dict) -> np.ndarray | None:
-        """Return the clean-domain posterior ``[N, C]`` when known, or None."""
+        """Return the observed-label posterior for each report row, or None.
+
+        The law may depend on the split and design constants, including
+        original quota size. Marginalize hidden row states and any label
+        flips. Do not condition on other test rows or on evaluation flags.
+        """
         return None
 
     def oracle_n_models(self) -> int | None:

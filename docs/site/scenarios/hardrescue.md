@@ -9,11 +9,11 @@
 
 <p class="fb-lead" markdown="1">Disjunctive label ($Y = C_1 \lor \dots \lor C_d$) where a single firing condition suffices.</p>
 
-The dual of `hardveto`: a positive outcome occurs if *any* of $d$ latent conditions holds, each monitored by replicate detectors. When only one condition fires, probability averaging dilutes its strong positive signal across the remaining inactive groups, whereas max-like or noisy-OR fusion preserves the rescue.
+One trigger suffices for a positive label. Averaging the detector scores can dilute the signal from an active trigger. Compare how often a fusion method misses positives when a single trigger fires and when several fire together.
 
 ## Generative Model & Bayes Oracle
 
-Draw $d = \text{n_detect}$ independent latent bits $C_1, \dots, C_d \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigvee_{j=1}^{d} C_j$. Each condition $C_j$ is observed by `rep` $= 2$ conditionally independent calibrated detectors $p_{j,i}$ of accuracy $0.88$.
+Draw $d = \text{n_detect}$ independent latent bits $C_1, \dots, C_d \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigvee_{j=1}^{d} C_j$. Each condition $C_j$ is observed by `rep` $= 2$ conditionally independent clipped Gaussian detectors $p_{j,i}$ of accuracy $0.88$.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
@@ -26,17 +26,21 @@ Draw $d = \text{n_detect}$ independent latent bits $C_1, \dots, C_d \sim \operat
 
 **Bayes-optimal fusion rule**
 
-Form each condition posterior $\hat{p}_j = \sigma\!\bigl(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{j,i})\bigr)$ by summing its replicate log-odds; under independent bits, Bayes' rule gives the noisy-OR:
+For each bit $j$, sum the [committee log likelihood ratios](committee.md) of its detectors. Each contribution $\ell_{s_j}$ equals the logit inside the clipping interval and uses the Gaussian tail probability at either endpoint. With independent fair bits, $\hat p_j=\sigma(\sum_i\ell_{s_j}(p_{j,i}))$.
+
+At least one condition must hold. Under the default prior the probability of a positive label is one minus the probability that all conditions fail.
 
 $$
-q^\star(\mathbf{p}) = 1 - \prod_{j=1}^{d} (1 - \hat{p}_j).
+q^\star(\mathbf p)=1-\prod_{j=1}^d(1-\hat p_j).
 $$
+
+Changing `positive_prevalence` or `decisive_fraction` reweights the Boolean patterns. The oracle then sums the likelihoods of positive patterns under that prior and divides by the likelihood of all patterns.
 
 ## Diagnostic Profile
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/hardrescue.png" alt="Hard Rescue diagnostic figure">
-  <figcaption markdown="1">**Left:** A single high-confidence trigger drives the noisy-OR posterior near 1.0 even when all other conditions are inactive. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `decisive_fraction` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** This two-condition illustration holds any remaining condition probabilities at zero. With three uncertain conditions, all three enter the product above. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `decisive_fraction` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
 | Method | Models used | Test Brier ↓ | Excess over Oracle |
@@ -51,7 +55,7 @@ $$
 
 ## Controlled Interventions
 
-Increase `decisive_fraction` or `n_detect` to amplify positives triggered by a single condition, where averaging suffers severe dilution.
+Increase `decisive_fraction` to produce more positives triggered by a single condition. Vary `n_detect` separately. Under independent fair bits the share of such positives is $d/(2^d-1)$, which decreases as the number of triggers grows.
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset

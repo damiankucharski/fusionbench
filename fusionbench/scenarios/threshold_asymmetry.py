@@ -6,10 +6,10 @@ from numbers import Integral, Real
 from typing import ClassVar
 
 import numpy as np
-from scipy.special import expit
+from scipy.special import expit, softmax
 
 from fusionbench.scenarios.base import Scenario
-from fusionbench.scenarios.calibrated import acc_to_strength
+from fusionbench.scenarios.calibrated import acc_to_strength, log_report_probabilities
 
 
 def _open_unit(value, name: str, *, low: float = 0.0, high: float = 1.0) -> float:
@@ -115,8 +115,8 @@ class ThresholdAsymmetry(Scenario):
         return scores, y, {"raw": raw}
 
     def bayes_oracle(self, preds: np.ndarray, latent: dict) -> np.ndarray:
-        safe = np.maximum(np.asarray(preds, dtype=float), np.finfo(float).tiny)
-        logits = np.log(safe[:, :, 1]) - np.log(safe[:, :, 0])
+        logp = log_report_probabilities(preds)
+        logits = logp[:, :, 1] - logp[:, :, 0]
         evidence = np.sum(logits - self.prior_logit - self.biases[None, :], axis=1)
         posterior_logit = self.prior_logit + evidence
-        return np.stack([expit(-posterior_logit), expit(posterior_logit)], axis=-1)
+        return softmax(np.column_stack((np.zeros(len(preds)), posterior_logit)), axis=1)

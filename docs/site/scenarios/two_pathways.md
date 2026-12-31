@@ -7,13 +7,13 @@
   <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
 </div>
 
-<p class="fb-lead" markdown="1">Disjunctive normal form $Y = (A \land B) \lor (C \land D)$, provably not linearly separable.</p>
+<p class="fb-lead" markdown="1">A positive label requires a complete pair, $Y=(A\land B)\lor(C\land D)$.</p>
 
-The canonical compositional benchmark of FusionBench. Because the positive region is the union of two disjoint conjunctions in distinct coordinates, no hyperplane in probability or logit space can separate the true combinations $(A \land B)$ and $(C \land D)$ from mixed pairs such as $(A \land C)$. Reaching the oracle requires a depth-2 alternating composition (such as $\max(\min(A, B), \min(C, D))$ or noisy-OR of products).
+The patterns 1100 and 0011 are positive, while 1010 and 0101 are negative. The two pairs of patterns have the same midpoint, so no linear threshold on the bits separates them. With noisy detectors, taking the maximum of the two pairwise minima also misses information. For four bit probabilities of 0.5 this score is 0.5, while the probability of at least one complete pair is 7/16.
 
 ## Generative Model & Bayes Oracle
 
-Draw four independent latent bits $A, B, C, D \sim \operatorname{Bernoulli}(0.5)$ and set $Y = (A \land B) \lor (C \land D)$. Each bit $v \in \{A, B, C, D\}$ is observed by `rep` $= 3$ independent calibrated detectors $p_{v,i}$ with $\text{accuracy} = 0.90$ (12 base models total).
+Draw four independent latent bits $A, B, C, D \sim \operatorname{Bernoulli}(0.5)$ and set $Y = (A \land B) \lor (C \land D)$. Each bit $v \in \{A, B, C, D\}$ is observed by `rep` $= 3$ independent clipped Gaussian detectors $p_{v,i}$ with $\text{accuracy} = 0.90$ (12 base models total).
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
@@ -27,17 +27,21 @@ Draw four independent latent bits $A, B, C, D \sim \operatorname{Bernoulli}(0.5)
 
 **Bayes-optimal fusion rule**
 
-Combine the replicate detectors for each condition $v \in \{A, B, C, D\}$ via $\hat{p}_v = \sigma\!\bigl(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{v,i})\bigr)$, then apply noisy-OR over the two pathway products:
+For each bit $j$, sum the [committee log likelihood ratios](committee.md) of its detectors. Each contribution $\ell_{s_j}$ equals the logit inside the clipping interval and uses the Gaussian tail probability at either endpoint. With independent fair bits, $\hat p_j=\sigma(\sum_i\ell_{s_j}(p_{j,i}))$.
+
+Both pathways can succeed together. Under the default prior, subtract their joint success probability when combining the two products.
 
 $$
-q^\star(\mathbf{p}) = 1 - \bigl(1 - \hat{p}_A \hat{p}_B\bigr)\bigl(1 - \hat{p}_C \hat{p}_D\bigr).
+q^\star(\mathbf p)=1-(1-\hat p_A\hat p_B)(1-\hat p_C\hat p_D).
 $$
+
+Changing `positive_prevalence` or `decisive_fraction` reweights the Boolean patterns. The oracle then sums the likelihoods of positive patterns under that prior and divides by the likelihood of all patterns.
 
 ## Diagnostic Profile
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/two_pathways.png" alt="Two Pathways diagnostic figure">
-  <figcaption markdown="1">**Left:** Simple averaging assigns similar intermediate scores to valid pathways (A∧B or C∧D) and invalid mixed pairs (A∧C), whereas the Bayes oracle separates them cleanly near 1 and 0. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `accuracy` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** Rows are grouped by which bit posteriors exceed 0.5. Compare complete pathways with pairs of bits drawn from different pathways. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `accuracy` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
 | Method | Models used | Test Brier ↓ | Excess over Oracle |
@@ -52,7 +56,7 @@ $$
 
 ## Controlled Interventions
 
-Lower `decisive_fraction` (for example, to `0.05`) to make the second pathway rare during fitting and test whether structural search still recovers both branches rather than collapsing onto $A \land B$ alone.
+Lower `decisive_fraction` to 0.05. Only 5% of positive rows then depend exclusively on the second pathway, on both splits. Check whether a fitted rule still recognises those cases.
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset

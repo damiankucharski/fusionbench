@@ -9,11 +9,11 @@
 
 <p class="fb-lead" markdown="1">Conjunction of $m$ conditions ($Y = \bigwedge_{j=1}^m C_j$) where any single failed link breaks the chain.</p>
 
-Generalises `hardveto` to a conjunction of $m$ conditions (default $m = 4$, 8 detectors). The positive class occupies a single corner of the $m$-dimensional hypercube, and linear boundaries cannot prevent $m-1$ strong links from compensating for one failed link. Increasing $m$ probes both nonlinear expressivity and search depth.
+An AND rule on known bits is easy to classify by counting them. Here the inputs are uncertain. Three strong links can raise the average score even when the remaining link has almost certainly failed. The posterior for the entire chain can never exceed the smallest link probability under the default prior.
 
 ## Generative Model & Bayes Oracle
 
-Draw $m$ independent latent bits $C_1, \dots, C_m \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigwedge_{j=1}^{m} C_j$. Each link $C_j$ is observed by `rep` $= 2$ calibrated detectors $p_{j,i}$ ($\text{accuracy} = 0.85$).
+Draw $m$ independent latent bits $C_1, \dots, C_m \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigwedge_{j=1}^{m} C_j$. Each link $C_j$ is observed by `rep` $= 2$ clipped Gaussian detectors $p_{j,i}$ ($\text{accuracy} = 0.85$).
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
@@ -24,18 +24,21 @@ Draw $m$ independent latent bits $C_1, \dots, C_m \sim \operatorname{Bernoulli}(
 
 **Bayes-optimal fusion rule**
 
-Product of the $m$ condition posteriors across links under independent bits:
+For each bit $j$, sum the [committee log likelihood ratios](committee.md) of its detectors. Each contribution $\ell_{s_j}$ equals the logit inside the clipping interval and uses the Gaussian tail probability at either endpoint. With independent fair bits, $\hat p_j=\sigma(\sum_i\ell_{s_j}(p_{j,i}))$.
+
+All links must hold. Under the default prior,
 
 $$
-q^\star(\mathbf{p}) = \prod_{j=1}^{m} \hat{p}_j,
-\qquad \hat{p}_j = \sigma\!\left(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{j,i})\right).
+q^\star(\mathbf p)=\prod_{j=1}^m\hat p_j.
 $$
+
+Changing `positive_prevalence` or `decisive_fraction` reweights the Boolean patterns. The oracle then sums the likelihoods of positive patterns under that prior and divides by the likelihood of all patterns.
 
 ## Diagnostic Profile
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/weakest_link.png" alt="Weakest Link diagnostic figure">
-  <figcaption markdown="1">**Left:** Simple averaging rises linearly with passing links, missing the sharp conjunctive cliff when only one of four links fails. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `m` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** A link counts as passing when its posterior exceeds 0.5. Compare the mean scores for three passing links with those for all four. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `m` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
 | Method | Models used | Test Brier ↓ | Excess over Oracle |
@@ -50,7 +53,7 @@ $$
 
 ## Controlled Interventions
 
-Increase chain length `m` from `2` to `6` to watch additive models fall progressively farther behind conjunctive or min-based fusion rules.
+Vary `m` from 2 to 6. With independent bits the positive rate falls from 1/4 to 1/64. Set `positive_prevalence` explicitly to compare chain lengths at a common class balance.
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset

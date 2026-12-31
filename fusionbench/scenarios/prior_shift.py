@@ -6,10 +6,10 @@ from numbers import Integral, Real
 from typing import ClassVar
 
 import numpy as np
-from scipy.special import expit
+from scipy.special import expit, softmax
 
 from fusionbench.scenarios.base import Scenario
-from fusionbench.scenarios.calibrated import acc_to_strength
+from fusionbench.scenarios.calibrated import acc_to_strength, log_report_probabilities
 
 
 def _open_unit(value, name: str, *, low: float = 0.0, high: float = 1.0) -> float:
@@ -109,11 +109,9 @@ class PriorShift(Scenario):
         split = latent.get("split", "fit")
         if split not in ("fit", "test"):
             raise ValueError("latent['split'] must be 'fit' or 'test'")
-        prior_logit = (
-            self.test_prior_logit if split == "test" else self.fit_prior_logit
-        )
-        safe = np.maximum(np.asarray(preds, dtype=float), np.finfo(float).tiny)
-        logits = np.log(safe[:, :, 1]) - np.log(safe[:, :, 0])
+        prior_logit = self.test_prior_logit if split == "test" else self.fit_prior_logit
+        logp = log_report_probabilities(preds)
+        logits = logp[:, :, 1] - logp[:, :, 0]
         evidence = np.sum(logits - self.fit_prior_logit, axis=1)
         posterior_logit = prior_logit + evidence
-        return np.stack([expit(-posterior_logit), expit(posterior_logit)], axis=-1)
+        return softmax(np.column_stack((np.zeros(len(preds)), posterior_logit)), axis=1)

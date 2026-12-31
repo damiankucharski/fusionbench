@@ -16,8 +16,9 @@ Correlation between models is introduced by sharing part of the noise while
 keeping each model's marginal ``noise ~ N(0,1)``, which preserves single-model
 calibration.
 
-Multiclass uses a logit-normal construction (approximately calibrated; verified
-empirically by the reliability/calibration checks).
+The binary generator censors both tails. At either endpoint the calibrated
+probability is conditional on the whole tail. Multiclass reports are softmax
+scores whose class likelihoods depend on the separation parameter.
 """
 
 from __future__ import annotations
@@ -25,8 +26,21 @@ from __future__ import annotations
 from statistics import NormalDist
 
 import numpy as np
+from scipy.special import erfcx, expit
 
 _NORM = NormalDist()
+DETECTOR_FLOOR = 1e-6
+
+
+def log_report_probabilities(preds: np.ndarray) -> np.ndarray:
+    """Log probabilities for continuous models whose reports must be positive."""
+    p = np.asarray(preds, dtype=float)
+    if not np.all((p > 0) & (p <= 1)):
+        raise ValueError(
+            "Expected probabilities in (0, 1]. Check for numerical underflow "
+            "or saturation in the generator."
+        )
+    return np.log(p)
 
 
 def sigmoid(x: np.ndarray) -> np.ndarray:
@@ -59,7 +73,7 @@ def binary_calibrated(
     shared_weight: float = 0.0,
     active: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Return calibrated ``P(y=1)`` of shape ``[N]``.
+    """Report a censored Gaussian detector score of shape ``[N]``.
 
     ``shared_noise`` (a pre-drawn ``N(0,1)`` vector) mixed in with weight
     ``shared_weight in [0,1]`` correlates this model's errors with others while
@@ -68,7 +82,7 @@ def binary_calibrated(
     Where ``active`` is False the model *defers* (outputs ~0.5), modelling a
     specialist that is competent only on its region of expertise.
     """
-    s = acc_to_strength(accuracy)
+    s = 0.0 if accuracy == 0.5 else acc_to_strength(accuracy)
     n = y.shape[0]
     indep = rng.standard_normal(n)
     if shared_noise is not None and shared_weight > 0.0:
@@ -84,7 +98,7 @@ def binary_calibrated(
         # so confidence-based routers correctly ignore it.
         p1 = p1.copy()
         p1[defer] = 0.5 + 0.001 * rng.standard_normal(int(defer.sum()))
-    return np.clip(p1, 1e-6, 1 - 1e-6)
+    return np.clip(p1, DETECTOR_FLOOR, 1 - DETECTOR_FLOOR)
 
 
 def sharpen(p1: np.ndarray, k: float) -> np.ndarray:
@@ -100,13 +114,13 @@ def random_binary(
 
 
 # --------------------------------------------------------------------------- #
-# Multiclass (logit-normal; approximately calibrated)
+# Multiclass (logit-normal scores)
 # --------------------------------------------------------------------------- #
 def mc_strength(accuracy: float, n_classes: int) -> float:
-    """Heuristic logit boost giving ~``accuracy`` top-1 for ``n_classes``.
+    """Map a nominal accuracy knob to logit separation.
 
-    Calibrated exactly only in the binary limit; multiclass calibration is
-    verified empirically. The mapping is monotone so scenarios can tune it.
+    The achieved top-1 probability also depends on the number of competitors.
+    A single provider's posterior is softmax(s * logits), where s is this boost.
     """
     base = acc_to_strength(min(accuracy, 0.999))
     return base * (1.0 + 0.35 * np.log(max(n_classes, 2)))
@@ -154,18 +168,33 @@ def multiclass_calibrated(
 # --------------------------------------------------------------------------- #
 # Analytic Bayes oracles (derived from the DGP; method-independent ceilings)
 # --------------------------------------------------------------------------- #
-def binary_independent_oracle(
-    preds: np.ndarray, prior_logodds: float = 0.0
-) -> np.ndarray:
-    """Bayes posterior for conditionally-independent calibrated binary models.
+def detector_log_ratio(p1: np.ndarray, accuracy: float) -> np.ndarray:
+    """Likelihood ratio in log space for a censored Gaussian detector.
 
-    For calibrated models ``logit(p_m)`` equals the per-model log-likelihood
-    ratio, so the optimal combination is the **sum of logits** (not the mean of
-    probabilities). ``preds`` is ``[N, K, 2]``.
+    At the upper bound we observe T >= h/(2s), with h = logit(1 - floor).
+    Take the ratio of normal survival probabilities under means +s and -s.
+    Factoring out the common quadratic via erfcx avoids cancellation for
+    near-chance detectors. The lower tail is symmetric.
     """
-    p1 = preds[:, :, 1]
-    lo = prior_logodds + logit(p1).sum(axis=1)
-    return to_binary_proba(sigmoid(lo))
+    if accuracy == 0.5:
+        return np.zeros_like(p1, dtype=float)
+    s = acc_to_strength(accuracy)
+    h = np.log((1 - DETECTOR_FLOOR) / DETECTOR_FLOOR)
+    cutoff = h / (2 * s)
+    upper = h + np.log(
+        erfcx((cutoff - s) / np.sqrt(2)) / erfcx((cutoff + s) / np.sqrt(2))
+    )
+    return np.where(
+        p1 <= DETECTOR_FLOOR,
+        -upper,
+        np.where(p1 >= 1 - DETECTOR_FLOOR, upper, logit(p1)),
+    )
+
+
+def binary_independent_oracle(preds: np.ndarray, *, accuracy: float) -> np.ndarray:
+    """Equal-prior posterior from independent, equally strong detectors."""
+    evidence = detector_log_ratio(preds[:, :, 1], accuracy).sum(axis=1)
+    return np.column_stack((expit(-evidence), expit(evidence)))
 
 
 def binary_gaussian_oracle(
@@ -232,7 +261,8 @@ def multiclass_gaussian_oracle(
 def recover_t(p1: np.ndarray, accuracy: float) -> np.ndarray:
     """Recover latent evidence ``t`` from a calibrated binary output ``p1``.
 
-    Inverse of :func:`binary_calibrated`: ``logit(p1) = 2 s t``.
+    Exact only in the uncensored interior for positive strength. At a clipping
+    limit this returns the threshold, not the original latent observation.
     """
     s = acc_to_strength(accuracy)
     return logit(p1) / (2.0 * s)

@@ -10,7 +10,18 @@ The packaged samples contain both fitting and test reference probabilities. The
 snapshots used finite votes for two of them. Record the archive digest with
 results so those two input distributions can be distinguished. The three
 grouped samples include pointwise posterior probabilities evaluated by
-quadrature. All four references are computed before conversion to float32.
+quadrature. All references are computed on the original reports before
+conversion to float32. A stored reference approximates the posterior for
+the original row. Computing the optimum for quantized inputs would require
+integrating over the rounding intervals.
+
+The detector audit corrected tail evidence in ten scenarios and updated
+their archive descriptions. At the fixed seed, the only numerical change
+in those archives was one fitting probability in `committee` (absolute
+change about $1.1 \times 10^{-16}$) from evaluating the two posterior
+channels separately. The [methodology](methodology.md#what-counts-as-an-observation)
+explains why the correction can be larger on fresh draws. Record the
+archive digest when comparing development snapshots.
 
 ## Check a sample
 

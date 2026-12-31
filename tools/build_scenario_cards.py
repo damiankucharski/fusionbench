@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import itertools
 import textwrap
 from pathlib import Path
 
@@ -12,7 +13,12 @@ import yaml
 from scipy.special import expit, logit
 from sklearn.metrics import precision_recall_curve
 
-from fusionbench import evaluate_dataset, generate_dataset, get_scenario, load_reference_dataset
+from fusionbench import (
+    evaluate_dataset,
+    generate_dataset,
+    get_scenario,
+    load_reference_dataset,
+)
 from fusionbench.interventions import paired_pool_sizes
 from fusionbench.methods.averaging import CaruanaSelection, SimpleAverage, TopN
 from fusionbench.methods.stacking import StackingGBDT, StackingLR
@@ -354,7 +360,7 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         ax.set(xlabel="Predicted P(Y = 1) on positive cases", ylabel="Density", title="Certainty compression vs. Bayes odds")
         style_axes(ax, grid_axis="y")
         ax.legend(loc="upper left")
-        return "On true positives, probability averaging compresses confidence away from 1.0 whereas log-odds summation commits sharply."
+        return "Among rows with label 1, the oracle assigns probabilities close to 1 more often than simple averaging does."
 
     if scenario_id == "miscalibration":
         ks = np.linspace(0.5, 2.5, bank.n_models)
@@ -372,7 +378,7 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         ax.set(xlim=(0, 1), ylim=(0, 1), xlabel="Predicted probability", ylabel="Observed positive rate", title="Reliability distortion across temperatures")
         style_axes(ax)
         ax.legend(loc="upper left", fontsize=7)
-        return "Reliability curves show underconfident (κ < 1) and overconfident (κ > 1) models whose binary argmax decisions remain identical."
+        return "Changing κ alters the probability assigned to a class while preserving each model’s own decision at 0.5."
 
     if scenario_id == "multiclass_committee":
         # Show mean probability assigned to true class vs top wrong class
@@ -449,12 +455,12 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
     if scenario_id == "saturated":
         return _plot_residual_corr_matrix(
             ax, fig, bank, "Residual correlation across models",
-            caption="Every off-diagonal cell sits near 0.95, showing that all six base models share nearly identical residuals within each class.",
+            caption="The six models have highly correlated probability residuals after centring scores within each true class. The parameter 0.95 describes correlation in logit space.",
         )
     if scenario_id == "correlated":
         return _plot_residual_corr_matrix(
             ax, fig, bank, "Residual correlation across models",
-            caption="Pairwise correlation within each class separates the eight-model correlated block (near 0.85) from the two independent models (near 0).",
+            caption="After centring scores within each true class, the eight models in the block have strongly correlated residuals. The two independent models have correlations near zero.",
         )
     if scenario_id == "shared_error_bloc":
         return _plot_residual_corr_matrix(
@@ -529,13 +535,13 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         ax.text(0.80, 0.14, "Single-trigger\nrescue", color="#0f172a", fontsize=7.5, ha="center", fontweight="bold")
         ax.set(xlabel="Condition 0 posterior", ylabel="Best other condition posterior", title="Disjunctive noisy-OR rescue surface")
         fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04).set_label("Oracle P(Y=1)", fontsize=7.5)
-        return "A single high-confidence trigger drives the noisy-OR posterior near 1.0 even when all other conditions are inactive."
+        return "This two-condition illustration holds any remaining condition probabilities at zero. With three uncertain conditions, all three enter the product above."
 
     if scenario_id == "weakest_link":
         scen = get_scenario(scenario_id)
         p1 = bank.test_preds[:, :, 1]
         r = scen.rep
-        link_p = np.column_stack([_combine(p1[:, j * r : (j + 1) * r]) for j in range(scen.m)])
+        link_p = np.column_stack([_combine(p1[:, j * r : (j + 1) * r], scen.accuracy) for j in range(scen.m)])
         n_pass = (link_p > 0.5).sum(axis=1)
         ks = np.arange(scen.m + 1)
         mean_by_k = [p1[n_pass == k].mean() if (n_pass == k).any() else np.nan for k in ks]
@@ -543,17 +549,17 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         ax.plot(ks, mean_by_k, "o--", color=C_MEAN, linewidth=1.8, label="Simple average")
         ax.plot(ks, orac_by_k, "s-", color=C_ORACLE, linewidth=2.0, label="Bayes oracle")
         ax.annotate(f"One failed link:\navg ≈ {mean_by_k[-2]:.2f}, oracle ≈ {orac_by_k[-2]:.2f}", xy=(scen.m - 1, orac_by_k[-2]), xytext=(0.45, 0.14),
-                    arrowprops=dict(arrowstyle="->", color=C_ALERT, lw=1.1), fontsize=7.5, color=C_ALERT)
+                    arrowprops={"arrowstyle": "->", "color": C_ALERT, "lw": 1.1}, fontsize=7.5, color=C_ALERT)
         ax.set(xticks=ks, ylim=(-0.03, 1.05), xlabel="Number of passing links (of 4)", ylabel="Mean predicted P(Y = 1)", title="Conjunction cliff vs. linear averaging")
         style_axes(ax)
         ax.legend(loc="upper left")
-        return "Simple averaging rises linearly with passing links, missing the sharp conjunctive cliff when only one of four links fails."
+        return "A link counts as passing when its posterior exceeds 0.5. Compare the mean scores for three passing links with those for all four."
 
     if scenario_id == "two_pathways":
         scen = get_scenario(scenario_id)
         p1 = bank.test_preds[:, :, 1]
         r = scen.rep
-        pa, pb, pc, pd = (_combine(p1[:, i * r : (i + 1) * r]) > 0.5 for i in range(4))
+        pa, pb, pc, pd = (_combine(p1[:, i * r : (i + 1) * r], scen.accuracy) > 0.5 for i in range(4))
         patterns = [
             ("A∧B & C∧D", (pa & pb) & (pc & pd)),
             ("A∧B only", (pa & pb) & ~(pc & pd)),
@@ -573,7 +579,7 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         ax.set(xlim=(0, 1.05), xlabel="Mean predicted P(Y = 1)", title="True pathways vs. cross-pair traps")
         style_axes(ax, grid_axis="x")
         ax.legend(loc="lower right")
-        return "Simple averaging assigns similar intermediate scores to valid pathways (A∧B or C∧D) and invalid mixed pairs (A∧C), whereas the Bayes oracle separates them cleanly near 1 and 0."
+        return "Rows are grouped by which bit posteriors exceed 0.5. Compare complete pathways with pairs of bits drawn from different pathways."
 
     if scenario_id == "parity":
         g = np.linspace(0.02, 0.98, 100)
@@ -583,15 +589,15 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         ax.contour(p1, p2, q, levels=[0.5], colors=["#0f172a"], linewidths=1.2, linestyles="--")
         ax.set(xlabel="Bit 1 posterior P(C₁)", ylabel="Bit 2 posterior P(C₂)", title="Non-monotone XOR posterior surface")
         fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04).set_label("Oracle P(Y=1)", fontsize=7.5)
-        return "The XOR saddle surface flips polarity along both axes, defeating every linear and monotone fusion operator."
+        return "Increasing the first bit’s probability raises the XOR posterior when the second probability is below 0.5 and lowers it above 0.5."
 
     if scenario_id == "compound":
         scen = get_scenario(scenario_id)
         p1 = bank.test_preds[:, :, 1]
         r = scen.rep
-        core = _combine(p1[:, :r]) > 0.5
-        rescue = _combine(p1[:, r : 2 * r]) > 0.5
-        safe = _combine(p1[:, 2 * r :]) > 0.5
+        core = _combine(p1[:, :r], scen.acc_core) > 0.5
+        rescue = _combine(p1[:, r : 2 * r], scen.acc_rescue) > 0.5
+        safe = _combine(p1[:, 2 * r :], scen.acc_safe) > 0.5
         states = [
             ("Core+Safe", core & safe),
             ("Rescue+Safe\n(decisive)", (~core) & rescue & safe),
@@ -610,7 +616,7 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         ax.set(xlim=(0, 1.05), xlabel="Mean predicted P(Y = 1)", title="Rescue acts only when safety passes")
         style_axes(ax, grid_axis="x")
         ax.legend(loc="lower right")
-        return "Backup rescue lifts the oracle near 1.0 only when safe, whereas unsafe core or rescue alarms are vetoed near 0."
+        return "Groups use estimated bits, each thresholded at 0.5. Compare the rescue cases with high and low estimated safety."
 
     if scenario_id in {"native_switch", "native_close_switch"}:
         scen = get_scenario(scenario_id)
@@ -625,7 +631,7 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         # Second switching diagonal a + b = 2*tau
         xs = np.linspace(max(0, 2 * tau - 1), min(1, 2 * tau), 100)
         ax.plot(xs, 2 * tau - xs, "--", color="white", lw=0.9, alpha=0.75)
-        tag = f"τ = {int(round(tau * 64))}/64"
+        tag = f"τ = {round(tau * 64)}/64"
         ax.set(xlabel="Active operand A", ylabel="Active operand B", title=f"{'Close' if scen.close else 'Far'} switch surface ({tag})")
         fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04).set_label("Oracle P(Y=1)", fontsize=7.5)
         return f"Exact conditional surface with cutoff {tag} and switching boundaries |A − τ| = |B − τ| (white dashed)."
@@ -661,7 +667,7 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         ax.set(ylabel="Brier loss (↓ better)", title="Regional expertise revealed by selector")
         style_axes(ax, grid_axis="y")
         ax.legend(loc="upper right", ncol=2, fontsize=6.8)
-        return "Conditioning on the globally uninformative selector separates the two experts' active regions cleanly."
+        return "Splitting at selector score 0.5 reverses which expert has lower Brier loss. The selector alone carries no information about the target label."
 
     if scenario_id == "rare_specialist":
         region = np.asarray(bank.meta["evaluation_groups"]["test"]["region"], dtype=bool)
@@ -743,7 +749,7 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
         ax.set(xlabel="Within-row logit standard deviation", ylabel="Density", title="Dispersion exposes latent correlation")
         style_axes(ax, grid_axis="y")
         ax.legend(loc="upper right", fontsize=7)
-        return "Correlated hard instances collapse to tight within-row logit dispersion, allowing nonlinear combiners to infer shared error and dampen overconfidence."
+        return "The spread of model logits tends to be smaller on hard rows. The overlap shows why a single threshold cannot identify the regime perfectly."
 
     if scenario_id == "class_specialist":
         n_c = bank.n_classes
@@ -773,7 +779,7 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
 
         def cal_curve(probs, labels):
             xs, ys = [], []
-            for lo, hi in zip(edges[:-1], edges[1:]):
+            for lo, hi in itertools.pairwise(edges):
                 m = (probs >= lo) & (probs < hi if hi < 1.0 else probs <= hi)
                 if m.sum() >= 10:
                     xs.append(probs[m].mean())

@@ -9,11 +9,11 @@
 
 <p class="fb-lead" markdown="1">Independent multiclass classifiers combining evidence across $C$ symmetric classes.</p>
 
-Extends the stationary independent baseline to $C$ classes. Base models receive independent Gaussian logit perturbations around a boost on the true class. Because averaging probability vectors dampens sharp consensus across multiple models, multiplicative aggregation in log space achieves substantially lower Brier loss and sharper calibration than simple averaging.
+Each model observes a noisy version of the same class signal. At the defaults, `accuracy=0.60` specifies a logit boost that gives 30.39% expected top-1 accuracy for one model across five classes. Combining eight independent models raises the expected Bayes accuracy to 53.30%.
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ and define the monotone signal strength scale $s = \Phi^{-1}(\min(\text{accuracy}, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$, where $\Phi^{-1}$ is the inverse standard normal CDF. Here `accuracy` acts as a signal strength parameter rather than exact multiclass top 1 accuracy (at default $C = 5$ and `accuracy=0.60`, empirical single model accuracy is roughly 30.5%). For each model $m \in \{1,\dots,K\}$ and class $c \in \{0,\dots,C-1\}$, form noisy logits using the indicator $\mathbb{1}[c = Y]$ and apply softmax:
+Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ and define the monotone signal strength scale $s = \Phi^{-1}(\operatorname{clip}(\text{accuracy}, 0.500001, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$, where $\Phi^{-1}$ is the inverse standard normal CDF. For each model $m \in \{1,\dots,K\}$ and class $c \in \{0,\dots,C-1\}$, form noisy logits using the indicator $\mathbb{1}[c = Y]$ and apply softmax:
 
 $$
 z_{m,c} = s\,\mathbb{1}[c = Y] + \varepsilon_{m,c}, \quad \varepsilon_{m,c} \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1),
@@ -26,7 +26,9 @@ $$
 
 **Bayes-optimal fusion rule**
 
-The Gaussian class posterior combines centred log probabilities proportionally to signal strength $s$:
+Averaging the logits divides the noise variance by $K$. Measure the averaged logits in units of their noise standard deviation $1/\sqrt K$. Given the standardised noise $z$ on the true class, all $C-1$ competing logits must fall below $z+s\sqrt{K}$ for a correct top-1 decision. The resulting accuracy is $\int \phi(z)\Phi(z+s\sqrt{K})^{C-1}\,dz$, with $\phi$ and $\Phi$ the standard normal density and CDF.
+
+Even for one model, the posterior scales the reported logits by $s$. For $K$ independent models it combines their log probabilities as follows.
 
 $$
 q^\star_c(\mathbf{p}) \propto \exp\!\left(s \sum_{m=1}^{K} \log p_{m,c}\right).

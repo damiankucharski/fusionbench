@@ -38,6 +38,14 @@ The three grouped scenarios use Gaussian conditioning and Gauss–Hermite quadra
 
 In [Similar Classes 3 ↔ 8](scenarios/similar_classes_38.md), the hidden choices are discrete. The oracle can sum over difficulty and the possible swaps of continuous class scores. The general [Shared Confusion Panel](scenarios/shared_confusion_panel.md) can also produce vote counts and arbitrary destination weights. It supplies no oracle.
 
+### What counts as an observation?
+
+In [Committee](scenarios/committee.md), the detector clips its probability to $[10^{-6},1-10^{-6}]$. Seeing the lower endpoint means that the underlying measurement fell anywhere in a tail. The oracle uses the ratio of the two tail probabilities. With three detectors of accuracy 0.95 and positive scores $(0.000001,0.999998,0.7)$, summing raw logits gives 0.5385. The conditional probability is 0.3581. A small change to one extreme report can matter when the other reports give strong evidence in the opposite direction.
+
+The design also matters. In [Selective Fallback](scenarios/selective_fallback.md) the number of hidden reports is a rounded quota. When recalculating the oracle on a slice, use the original split size as `bank_size`. In [Stratified Pool](scenarios/stratified_pool.md), quotas make labels dependent across rows. The oracle for one row does not use other test reports to infer which quota positions remain.
+
+A subgroup score can answer a different question. For example, the `decisive` subset in [Hard Veto](scenarios/hardveto.md) consists entirely of negative cases. The subgroup's `oracle_test_brier` scores the ordinary posterior on those rows. A rule told in advance that every example belongs to this subgroup could always predict zero and achieve zero loss. Treat such scores as diagnostics of the population rule on a subset.
+
 ## Excess Risk Decomposition
 
 FusionBench uses **Brier loss summed across all classes** as its primary proper scoring rule across all cards and aggregate tables:
@@ -73,7 +81,7 @@ flowchart LR
 ### 1. Probing Expressivity Limits
 Before tuning an optimiser, verify whether the hypothesis class can represent the target interaction at all:
 
-- **Linear and additive combiners** depend on their inputs. Logistic regression on log odds can represent a sum of log odds. Logistic regression on raw probabilities generally cannot. Compare both on `committee` before interpreting a gap as an optimisation problem.
+- **Linear and additive combiners** depend on their inputs. Logistic regression on detector log likelihood ratios can represent their sum. Ordinary log odds coincide with those inputs only between the clipping limits. Compare both on `committee` before interpreting a gap as an optimisation problem.
 - **Nonnegative and monotone combiners** (such as probability averages, simplex weights, and monotone `min`/`max` lattices) cannot solve `calibrated_suppressor` (which requires a negative weight once the noise correlation exceeds $0.5$) or `parity` (which is non-monotone).
 - **Class-specific evidence.** A weighted mean with one fixed weight per model cannot transfer a contribution from class 8 directly to class 3. In `similar_classes_38`, compare it with a stacker that can learn from every class score. Changing where the wrong scores land can still change the loss of the mean.
 

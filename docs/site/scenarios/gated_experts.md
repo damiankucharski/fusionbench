@@ -7,13 +7,13 @@
   <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
 </div>
 
-<p class="fb-lead" markdown="1">Mixture of experts where a marginally uninformative selector indicates which expert to trust.</p>
+<p class="fb-lead" markdown="1">A selector with chance accuracy on the target tells us how to weight two experts.</p>
 
-Isolates conditional context routing (Jacobs et al., 1991). The `selector` model predicts a hidden region indicator that is independent of the target label, so `selector` has **50% marginal accuracy** and poor standalone Brier loss. Yet without it, the two experts cancel each other out because each predicts random noise outside its own region. Marginal model filters and fixed linear combiners fail completely.
+The selector predicts which expert has information about the target on this row. The region and the label are independent, so ranking models by marginal accuracy can discard this useful selector. Even without it, each expert is correct on 70% of cases in expectation under the defaults. The benefit of routing comes from changing their weights across rows.
 
 ## Generative Model & Bayes Oracle
 
-Draw independent latent region $Z \sim \operatorname{Bernoulli}(0.5)$, label $Y \sim \operatorname{Bernoulli}(0.5)$, and independent distractor bits $R_A, R_B \sim \operatorname{Bernoulli}(0.5)$. Three calibrated Gaussian detectors report probabilities $(p_S, p_A, p_B)$:
+Draw independent latent region $Z \sim \operatorname{Bernoulli}(0.5)$, label $Y \sim \operatorname{Bernoulli}(0.5)$, and independent distractor bits $R_A, R_B \sim \operatorname{Bernoulli}(0.5)$. Three clipped Gaussian detectors report probabilities $(p_S, p_A, p_B)$:
 
 $$
 p_S \text{ detects } Z \text{ (acc. } 0.92\text{)}, \qquad
@@ -23,23 +23,25 @@ $$
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
-| `selector` | Noisy region indicator ($92\%$ accuracy on $Z$, zero marginal accuracy on $Y$). |
-| `expert_a` | Specialist accurate ($90\%$) when $Z = 0$; predicts an independent distractor when $Z = 1$. |
-| `expert_b` | Specialist accurate ($90\%$) when $Z = 1$; predicts an independent distractor when $Z = 0$. |
+| `selector` | Noisy region indicator ($92\%$ accuracy on $Z$, $50\%$ accuracy on $Y$). |
+| `expert_a` | Specialist accurate ($90\%$) when $Z = 0$ and predicts an independent distractor when $Z = 1$. |
+| `expert_b` | Specialist accurate ($90\%$) when $Z = 1$ and predicts an independent distractor when $Z = 0$. |
 
 **Bayes-optimal fusion rule**
 
-Convex mixture weighted for each instance by the region probability $p_S$ from the selector:
+Convert each detector score $p_j$ to $u_j=\sigma(\ell_{s_j}(p_j))$ using the [committee likelihood ratio](committee.md). This leaves interior scores unchanged and accounts for the two clipped tails. The experts observe independent fair bits in either region, so their reports give no further information about the region. The selector alone gives its posterior probability $u_S$.
 
 $$
-q^\star(\mathbf{p}) = (1 - p_S)\, p_A + p_S\, p_B.
+q^\star(\mathbf p)=(1-u_S)u_A+u_Su_B.
 $$
+
+At `acc_select=0.5` the selector always reports 0.5. The optimal rule then averages the two corrected expert scores.
 
 ## Diagnostic Profile
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/gated_experts.png" alt="Gated Experts diagnostic figure">
-  <figcaption markdown="1">**Left:** Conditioning on the globally uninformative selector separates the two experts' active regions cleanly. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `acc_select` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** Splitting at selector score 0.5 reverses which expert has lower Brier loss. The selector alone carries no information about the target label. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `acc_select` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
 | Method | Models used | Test Brier ↓ | Excess over Oracle |

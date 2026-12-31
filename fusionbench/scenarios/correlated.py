@@ -1,12 +1,7 @@
-"""Correlated-error pathology.
+"""Equal-accuracy providers with a block of correlated Gaussian errors.
 
-A large block of models share a correlated noise component (their mistakes
-coincide); a few "diverse" models err independently. All have equal marginal
-accuracy, so naive *equal-weight* averaging / top-k overcounts the redundant
-block. The Bayes-optimal rule is the Gaussian linear discriminant
-``2 s^T Sigma^{-1} t``, which down-weights the correlated block — a *weighted
-linear* rule, so learned-weight methods (logit stacker, NSGA-III) win here, not
-nonlinear gating.
+The block mean is sufficient for the class. Its noise variance is
+rho + (1 - rho) / n_block, including at the duplicate limit rho = 1.
 """
 
 from __future__ import annotations
@@ -14,6 +9,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 import numpy as np
+from scipy.special import softmax
 
 from fusionbench.scenarios import calibrated as cal
 from fusionbench.scenarios.base import Scenario
@@ -35,6 +31,12 @@ class CorrelatedRedundancy(Scenario):
         super().__init__(
             n_block=n_block, n_diverse=n_diverse, accuracy=accuracy, corr=corr, **kw
         )
+        if not 0 <= corr <= 1:
+            raise ValueError("corr must lie in [0, 1]")
+        if n_block < 0 or n_diverse < 0 or n_block + n_diverse == 0:
+            raise ValueError(
+                "At least one provider is required and counts must be nonnegative"
+            )
         self.n_block, self.n_diverse = n_block, n_diverse
         self.accuracy, self.corr = accuracy, corr
 
@@ -47,20 +49,11 @@ class CorrelatedRedundancy(Scenario):
             f"diverse{i}" for i in range(self.n_diverse)
         ]
 
-    def _covariance(self) -> np.ndarray:
-        k = self.n_block + self.n_diverse
-        sigma = np.eye(k)
-        for i in range(self.n_block):
-            for j in range(self.n_block):
-                if i != j:
-                    sigma[i, j] = self.corr
-        return sigma
-
     def sample(self, n, rng):
-        s = cal.acc_to_strength(self.accuracy)
+        s = 0.0 if self.accuracy == 0.5 else cal.acc_to_strength(self.accuracy)
         w = self.corr
-        signal = (2.0 * rng.integers(0, 2, n) - 1.0) * s
-        y = (signal > 0).astype(int)  # signal sign encodes label
+        y = rng.integers(0, 2, n)
+        signal = (2.0 * y - 1.0) * s
         shared = rng.standard_normal(n)
         t_cols = []
         for _ in range(self.n_block):
@@ -69,18 +62,19 @@ class CorrelatedRedundancy(Scenario):
         for _ in range(self.n_diverse):
             t_cols.append(signal + rng.standard_normal(n))
         t = np.stack(t_cols, axis=1)  # [N, K]
-        p1 = cal.sigmoid(2.0 * s * t)
-        preds = np.stack(
-            [cal.to_binary_proba(p1[:, m]) for m in range(t.shape[1])], axis=1
-        )
-        latent = {"t": t, "s": s}
-        return preds, y, latent
+        logits = 2.0 * s * t
+        preds = np.stack((cal.sigmoid(-logits), cal.sigmoid(logits)), axis=-1)
+        return preds, y, {}
 
     def bayes_oracle(self, preds, latent):
-        k = self.n_block + self.n_diverse
-        sigma_inv = np.linalg.inv(self._covariance())
-        s_vec = np.full(k, latent["s"])
-        return cal.binary_gaussian_oracle(latent["t"], s_vec, sigma_inv)
+        logp = cal.log_report_probabilities(preds)
+        m = self.n_block
+        evidence = logp[:, m:].sum(axis=1)
+        if m:
+            # Only the all-ones eigendirection distinguishes the classes.
+            # At rho=1 identical copies contribute exactly one report.
+            evidence += logp[:, :m].sum(axis=1) / (1 + (m - 1) * self.corr)
+        return softmax(evidence, axis=1)
 
 
 class CalibratedSuppressor(Scenario):

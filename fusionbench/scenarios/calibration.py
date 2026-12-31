@@ -11,20 +11,10 @@ from __future__ import annotations
 from typing import ClassVar
 
 import numpy as np
-from scipy.special import expit, log_ndtr, logit
+from scipy.special import expit
 
 from fusionbench.scenarios import calibrated as cal
 from fusionbench.scenarios.base import Scenario
-
-
-def _detector_log_ratio(p, accuracy):
-    """Log likelihood ratio of the recorded, possibly clipped Gaussian detector."""
-    s = cal.acc_to_strength(accuracy)
-    cutoff = logit(1e-6)
-    lower_tail = log_ndtr(cutoff / (2 * s) - s) - log_ndtr(cutoff / (2 * s) + s)
-    return np.where(
-        p <= 1e-6, lower_tail, np.where(p >= 1 - 1e-6, -lower_tail, logit(p))
-    )
 
 
 class Miscalibration(Scenario):
@@ -58,34 +48,37 @@ class Miscalibration(Scenario):
     def model_ids(self):
         return [f"m{i}" for i in range(self.k)]
 
+    def _temperatures(self):
+        return np.linspace(0.5, 2.5, self.k) ** self.temperature_range
+
     def sample(self, n, rng):
         y = rng.integers(0, 2, n)
-        # Distortion factors: a mix of over- (k>1) and under-confident (k<1) models.
-        ks = np.linspace(0.5, 2.5, self.k)
-        if self.temperature_range != 1:
-            ks = ks**self.temperature_range
+        ks = self._temperatures()
         cols = []
         for k in ks:
             true_p = cal.binary_calibrated(y, self.accuracy, rng)
-            obs = cal.sharpen(true_p, k)
-            cols.append(cal.to_binary_proba(obs))
+            # Compute each channel directly. 1 - sigmoid(z) loses information
+            # about upper-tail clipping when the temperature is large.
+            z = k * cal.logit(true_p)
+            cols.append(np.column_stack((expit(-z), expit(z))))
         return np.stack(cols, axis=1), y, {"ks": ks}
 
     def bayes_oracle(self, preds, latent):
-        ks = latent["ks"]
-        p1 = preds[:, :, 1]
-        # Undo temperature scaling before checking detector clipping limits.
-        raw = expit(logit(p1) / ks[None, :])
-        lower = cal.sharpen(np.full(len(ks), 1e-6), ks)
-        upper = cal.sharpen(np.full(len(ks), 1 - 1e-6), ks)
-        raw = np.where(p1 <= lower, 1e-6, np.where(p1 >= upper, 1 - 1e-6, raw))
-        return cal.to_binary_proba(
-            expit(_detector_log_ratio(raw, self.accuracy).sum(axis=1))
-        )
+        ks = self._temperatures()
+        logp = cal.log_report_probabilities(preds)
+        raw = expit((logp[:, :, 1] - logp[:, :, 0]) / ks)
+        # Recognize atoms in the recorded channels before inversion roundoff.
+        floor = cal.DETECTOR_FLOOR
+        low = expit(ks * cal.logit(floor))
+        high_complement = expit(-ks * cal.logit(1 - floor))
+        raw = np.where(preds[:, :, 1] <= low, floor, raw)
+        raw = np.where(preds[:, :, 0] <= high_complement, 1 - floor, raw)
+        evidence = cal.detector_log_ratio(raw, self.accuracy).sum(axis=1)
+        return np.column_stack((expit(-evidence), expit(evidence)))
 
 
 class MulticlassCommittee(Scenario):
-    """K independent calibrated multiclass models (multiclass control)."""
+    """K independent logit-normal multiclass models (multiclass control)."""
 
     task = "multiclass"
     expected_winners: ClassVar[list[str]] = ["stacking_lr", "simple_average"]

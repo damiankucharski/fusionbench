@@ -7,9 +7,9 @@
   <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
 </div>
 
-<p class="fb-lead" markdown="1">Latent difficulty switches between independent easy rows and strongly correlated hard rows, exposing a nonlinear gap beyond all linear logit rules.</p>
+<p class="fb-lead" markdown="1">Shared errors change how strongly to trust agreement among models.</p>
 
-In stationary error correlation scenarios, a single constant covariance matrix governs every row, so a linear combiner in logit space remains optimal. Here the correlation regime is latent and varies by instance: easy rows draw independent errors across all six base models, whereas hard rows share a strong common noise factor ($\rho = 0.92$). The difficulty indicator is unobserved, yet the dispersion of the base predictions within each row reveals it. Eerily unanimous agreement among models signals a correlated hard row rather than six independent confirmations, so every linear combiner becomes overconfident on hard rows while nonlinear methods can dampen confidence selectively using cross model spread.
+On easy rows the six models observe independent noise. On hard rows they share a noise component. Closely clustered scores are more common in the hard regime. Two rows can have the same mean logit but call for different confidence levels. The effect appears in Brier loss even when the predicted class stays the same.
 
 ## Generative Model & Bayes Oracle
 
@@ -34,13 +34,15 @@ $$
 q^\star(Y = 1 \mid \mathbf{p}) = \frac{\sum_{h \in \{0, 1\}} \Pr(H = h)\, f_h(\bar{t}, S^2 \mid Y = 1)}{\sum_{y \in \{0, 1\}} \sum_{h \in \{0, 1\}} \Pr(H = h)\, f_h(\bar{t}, S^2 \mid Y = y)},
 $$
 
-where $\log f_h(\bar{t}, S^2 \mid Y = y) = -\tfrac{1}{2}\bigl[\log(1 + (K-1)\rho_h) + (K-1)\log(1-\rho_h) + \frac{K(\bar{t} - (2y-1)s_h)^2}{1+(K-1)\rho_h} + \frac{S^2}{1-\rho_h}\bigr]$ with $\rho_0 = 0$ and $\rho_1 = \rho$. Because $S^2$ enters quadratically inside the mixture weights, no linear function of logits can match $q^\star$.
+where, up to a common additive constant, $\log f_h(\bar{t}, S^2 \mid Y = y) = -\tfrac{1}{2}\bigl[\log(1 + (K-1)\rho_h) + (K-1)\log(1-\rho_h) + \frac{K(\bar{t} - (2y-1)s_h)^2}{1+(K-1)\rho_h} + \frac{S^2}{1-\rho_h}\bigr]$ with $\rho_0 = 0$ and $\rho_1 = \rho$.
+
+Within either regime the class log odds are $2Ks_h\bar{t}/[1+(K-1)\rho_h]$. Both have the sign of $\bar t$, so the mixture makes the same decision at 0.5 as a sum of logits. The default posterior also depends on the spread $S^2$ because the two regimes assign different probabilities to the same amount of agreement.
 
 ## Diagnostic Profile
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/difficulty_correlation.png" alt="Difficulty Linked Correlation diagnostic figure">
-  <figcaption markdown="1">**Left:** Correlated hard instances collapse to tight within-row logit dispersion, allowing nonlinear combiners to infer shared error and dampen overconfidence. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `hard_corr` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** The spread of model logits tends to be smaller on hard rows. The overlap shows why a single threshold cannot identify the regime perfectly. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `hard_corr` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
 | Method | Models used | Test Brier ↓ | Excess over Oracle |
@@ -55,7 +57,7 @@ where $\log f_h(\bar{t}, S^2 \mid Y = y) = -\tfrac{1}{2}\bigl[\log(1 + (K-1)\rho
 
 ## Controlled Interventions
 
-Set `hard_corr=0.0` to collapse the correlation difference between easy and hard rows (making linear logit stacking nearly optimal), then raise `hard_corr` toward `0.97` to widen the nonlinear dispersion gap.
+Set `hard_corr=0.0` to make dispersion uninformative about the regime. Different signal strengths can still make the posterior nonlinear in the mean logit. Increasing `hard_corr` lets a method use the spread of the logits as well.
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset

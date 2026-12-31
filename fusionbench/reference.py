@@ -12,7 +12,7 @@ from zipfile import ZipFile
 from fusionbench.store import _read_dataset_dir
 from fusionbench.types import Dataset
 
-_MANIFEST_SHA256 = "5b8027a89754fe05ad5c0fdfafa4256237fb6a2b8bd866544ce17537bc481bdc"
+_MANIFEST_SHA256 = "6966c402b2f1f2fbe8b25169ddee8bd04f1618737d5e5a474b4d2db7208282d9"
 
 
 def load_reference_dataset(scenario_id: str) -> Dataset:

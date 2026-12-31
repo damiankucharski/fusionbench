@@ -1,10 +1,7 @@
-"""Conditionally-independent pathologies.
+"""Fusion under independent errors and a correlated multiclass control.
 
-For calibrated, conditionally-independent models the Bayes-optimal combiner is
-the **sum of logits** (binary) / **product of probabilities** (multiclass), not
-the mean. A logit-space stacker is therefore near-oracle here, while naive
-prob-space averaging is dragged down by weak/garbage members. These scenarios
-keep the benchmark honest: they are *not* won by nonlinear gating methods.
+The independent binary providers contribute log likelihood ratios. At
+clipping limits each contribution accounts for the whole Gaussian tail.
 """
 
 from __future__ import annotations
@@ -18,11 +15,13 @@ from fusionbench.scenarios.base import Scenario
 
 
 class Committee(Scenario):
-    """K equal-quality calibrated models with independent errors (control)."""
+    """K equal-quality Gaussian detectors with independent errors."""
 
     task = "binary"
     expected_winners: ClassVar[list[str]] = ["stacking_logit", "simple_average"]
-    oracle_description = "logit-sum of K independent calibrated experts"
+    oracle_description = (
+        "Sum of log likelihood ratios for independent censored detectors"
+    )
 
     def __init__(self, k: int = 10, accuracy: float = 0.75, **kw):
         super().__init__(k=k, accuracy=accuracy, **kw)
@@ -44,15 +43,14 @@ class Committee(Scenario):
         return np.stack(cols, axis=1), y, {}
 
     def bayes_oracle(self, preds, latent):
-        return cal.binary_independent_oracle(preds)
+        return cal.binary_independent_oracle(preds, accuracy=self.accuracy)
 
 
 class DeadWeight(Scenario):
     """Strong models mixed with near-random garbage models.
 
-    Garbage contributes ~zero log-odds, so the Bayes oracle ignores it
-    automatically; *prob-space averaging over all models* is the method that
-    fails (pulled toward 0.5). Selection / weighting / logit-sum recover.
+    The noise scores are independent of the label. Their likelihood ratio
+    is exactly one even when an individual score is far from 0.5.
     """
 
     task = "binary"
@@ -62,7 +60,9 @@ class DeadWeight(Scenario):
         "nsga3",
         "okapi",
     ]
-    oracle_description = "logit-sum; garbage members carry ~0 evidence"
+    oracle_description = (
+        "Sum of detector log likelihood ratios over informative providers only"
+    )
 
     def __init__(self, n_good: int = 4, n_bad: int = 6, accuracy: float = 0.82, **kw):
         super().__init__(n_good=n_good, n_bad=n_bad, accuracy=accuracy, **kw)
@@ -93,7 +93,7 @@ class DeadWeight(Scenario):
         # identically 0 (their realised logit is noise, not evidence). The Bayes
         # oracle therefore sums logits over the informative models only.
         good = preds[:, : self.n_good, :]
-        return cal.binary_independent_oracle(good)
+        return cal.binary_independent_oracle(good, accuracy=self.accuracy)
 
     def oracle_n_models(self) -> int:
         return self.n_good
@@ -107,7 +107,9 @@ class Needle(DeadWeight):
     """
 
     expected_winners: ClassVar[list[str]] = ["okapi", "stacking_logit", "top_5"]
-    oracle_description = "logit-sum over the few informative models"
+    oracle_description = (
+        "Sum of detector log likelihood ratios over informative providers only"
+    )
 
     def __init__(self, n_good: int = 3, n_bad: int = 97, accuracy: float = 0.80, **kw):
         super().__init__(n_good=n_good, n_bad=n_bad, accuracy=accuracy, **kw)
@@ -116,10 +118,9 @@ class Needle(DeadWeight):
 class Saturated(Scenario):
     """Redundant pool of near-identical, individually-excellent models.
 
-    No fusion headroom: the ceiling is essentially a single competent model.
-    All reasonable methods tie on accuracy; the benchmark value is the *no-harm*
-    check and the parsimony/cost differentiator (OKAPI should abstain to a tiny
-    tree). Multiclass.
+    A shared Gaussian component limits the gain from pooling. The accuracy
+    parameter controls separation, while the achieved top-1 rate also depends
+    on the class count. At perfect correlation all providers coincide.
     """
 
     task = "multiclass"

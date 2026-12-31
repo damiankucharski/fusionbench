@@ -9,7 +9,7 @@
 
 <p class="fb-lead" markdown="1">Eight models with correlated errors outvoting two independent models of equal marginal accuracy.</p>
 
-Exposes the failure of unweighted averaging and selection by individual accuracy (`Top-N`) under correlated errors. All ten base models share the exact same 75% marginal accuracy, so no individual metric can distinguish them. However, eight models share a common noise source (correlation 0.85) while two observe independent errors; naive averaging counts the redundant block four times too heavily.
+Each of the ten models is correct on 75% of cases in expectation. Eight share a common source of error, while two make independent observations. Ranking models by marginal accuracy alone cannot distinguish the two groups. Their joint predictions can.
 
 ## Generative Model & Bayes Oracle
 
@@ -32,17 +32,21 @@ yielding a block-diagonal class-conditional noise covariance $\Sigma$ with pairw
 
 **Bayes-optimal fusion rule**
 
-The linear Gaussian discriminant weights the log-odds of each model by the inverse noise covariance $\Sigma^{-1}$ (with $\mathbf{1}$ denoting the all-ones vector), heavily discounting the correlated block:
+Let $B$ contain the $b>0$ block models. Their mean logit has the variance of a single logit multiplied by $\rho+(1-\rho)/b$. The posterior discounts the block accordingly.
 
 $$
-q^\star(\mathbf{p}) = \sigma\!\left(\mathbf{1}^\top \Sigma^{-1} \operatorname{logit}(\mathbf{p})\right).
+q^\star(\mathbf p)=\sigma\!\left(
+\frac{\sum_{m\in B}\operatorname{logit}(p_m)}{1+(b-1)\rho}
++\sum_{m\notin B}\operatorname{logit}(p_m)\right).
 $$
+
+At the default $b=8$ and $\rho=0.85$, the expected log likelihood ratio given $Y=1$ matches that of $8/6.95\approx 1.15$ independent models. At $\rho=1$ its members give identical reports and the entire block counts once. With `n_block=0`, omit the first term.
 
 ## Diagnostic Profile
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/correlated.png" alt="Correlated Block diagnostic figure">
-  <figcaption markdown="1">**Left:** Pairwise correlation within each class separates the eight-model correlated block (near 0.85) from the two independent models (near 0). **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `corr` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** After centring scores within each true class, the eight models in the block have strongly correlated residuals. The two independent models have correlations near zero. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `corr` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
 | Method | Models used | Test Brier ↓ | Excess over Oracle |
@@ -57,7 +61,7 @@ $$
 
 ## Controlled Interventions
 
-Sweep `corr` from `0.0` (identical to an independent committee) to `0.95` while holding marginal accuracy fixed to isolate the exact penalty of ignoring error covariance across models.
+Sweep `corr` from `0.0` (independent errors) to `1.0` (identical reports within the block) and compare the weight given to the independent models.
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset

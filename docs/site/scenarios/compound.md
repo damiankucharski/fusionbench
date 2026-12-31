@@ -9,11 +9,11 @@
 
 <p class="fb-lead" markdown="1">Mixed disjunction and veto $Y = (\text{core} \lor \text{rescue}) \land \text{safe}$ requiring nested structure.</p>
 
-Combines three distinct ensemble roles in one rule: a moderate core detector group, a precise rescue group, and an overriding safety veto. A rescue signal should raise the prediction *only* when the safety check passes; flat linear combinations cannot respect this asymmetric interaction between rescue and veto.
+Evidence of a rescue matters most when the core condition is unlikely and safety is likely. Under the default prior, increasing the rescue probability by $\delta$ raises the final probability by $\delta(1-\hat p_{\text{core}})\hat p_{\text{safe}}$. A fixed weight on the rescue score cannot track this change.
 
 ## Generative Model & Bayes Oracle
 
-Draw independent latent bits $C_{\text{core}}, C_{\text{rescue}}, C_{\text{safe}} \sim \operatorname{Bernoulli}(0.5)$ and set $Y = (C_{\text{core}} \lor C_{\text{rescue}}) \land C_{\text{safe}}$. Each condition is observed by `rep` $= 3$ independent calibrated detectors with accuracies $(0.78,\, 0.90,\, 0.90)$ respectively.
+Draw independent latent bits $C_{\text{core}}, C_{\text{rescue}}, C_{\text{safe}} \sim \operatorname{Bernoulli}(0.5)$ and set $Y = (C_{\text{core}} \lor C_{\text{rescue}}) \land C_{\text{safe}}$. Each condition is observed by `rep` $= 3$ independent clipped Gaussian detectors with accuracies $(0.78,\, 0.90,\, 0.90)$ respectively.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
@@ -26,17 +26,21 @@ Draw independent latent bits $C_{\text{core}}, C_{\text{rescue}}, C_{\text{safe}
 
 **Bayes-optimal fusion rule**
 
-Aggregate each condition's replicate detectors via log-odds summation to obtain $\hat{p}_{\text{core}}, \hat{p}_{\text{rescue}}, \hat{p}_{\text{safe}}$, then nest the noisy-OR of core and rescue inside the safety product:
+For each bit $j$, sum the [committee log likelihood ratios](committee.md) of its detectors. Each contribution $\ell_{s_j}$ equals the logit inside the clipping interval and uses the Gaussian tail probability at either endpoint. With independent fair bits, $\hat p_j=\sigma(\sum_i\ell_{s_j}(p_{j,i}))$.
+
+Under the default prior, safety must hold and at least one of the other bits must be active.
 
 $$
-q^\star(\mathbf{p}) = \Bigl(1 - (1 - \hat{p}_{\text{core}})(1 - \hat{p}_{\text{rescue}})\Bigr)\,\hat{p}_{\text{safe}}.
+q^\star(\mathbf p)=\big[1-(1-\hat p_{\text{core}})(1-\hat p_{\text{rescue}})\big]\hat p_{\text{safe}}.
 $$
+
+Changing `positive_prevalence` or `decisive_fraction` reweights the Boolean patterns. The oracle then sums the likelihoods of positive patterns under that prior and divides by the likelihood of all patterns.
 
 ## Diagnostic Profile
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/compound.png" alt="Compound Gate diagnostic figure">
-  <figcaption markdown="1">**Left:** Backup rescue lifts the oracle near 1.0 only when safe, whereas unsafe core or rescue alarms are vetoed near 0. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `decisive_fraction` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** Groups use estimated bits, each thresholded at 0.5. Compare the rescue cases with high and low estimated safety. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `decisive_fraction` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
 | Method | Models used | Test Brier ↓ | Excess over Oracle |

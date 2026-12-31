@@ -31,7 +31,7 @@ parameters:
   material_fraction: Target share of instances where the two active operands differ by at least 0.25, in [0, 1]. `None` uses the uniform grid.
   law: Conditional label rule, either `"composition"` (min/max formula) or `"logit"` (additive logit control) on identical inputs.
   corner_probability: Probability in [0, 1] of drawing from extreme corner scores rather than the interior grid.
-  temperature_range: Exponent in [0, 1] applied to the evenly spaced logit multipliers on [0.5, 2.5]. Setting 0.0 yields calibrated models.
+  temperature_range: Exponent in [0, 1] applied to the evenly spaced logit multipliers on [0.5, 2.5]. Setting 0.0 removes temperature distortion.
   deviation_mix: Probability in [0, 1] that a confused prediction uses a destination class specific to that model rather than the shared confusion matrix.
   region_prevalence: Probability in [0, 1] that an instance lies in the active region of the specialist.
   specialist_gain: Accuracy advantage of the specialist above 0.5 inside its active region, in [0, 0.5].
@@ -100,38 +100,35 @@ scenarios:
   # =========================================================================
   committee:
     title: Independent Committee
-    subtitle: Conditionally independent calibrated classifiers where summing log-odds outperforms averaging probabilities.
-    challenge: >
-      Serves as the clean stationary baseline of the benchmark, isolating the gap between decision accuracy
-      and probability calibration. Every base model is marginally calibrated and observes conditionally
-      independent Gaussian evidence about a balanced binary label. At the two model boundary (`k = 2`) under
-      balanced priors, simple probability averaging and the Bayes posterior share the exact same 0.5 decision
-      boundary (0 decision disagreements across 1,024 test rows at seed 1729), yet their predicted probabilities
-      already differ (Brier loss 0.2768 vs 0.2350) because averaging underestimates joint certainty. For
-      `k >= 3`, averaging diverges in decisions as well: at default `k = 10` (seed 1729, 1,024 test rows),
-      both methods classify 1,002 instances correctly and disagree on 4 decisions, while Brier loss widens to
-      0.2402 vs 0.0318.
+    subtitle: Independent binary classifiers can agree on the label and disagree on its probability.
+    challenge: |
+      Two equally accurate models can make the same joint decisions under averaging and Bayes fusion while assigning very different probabilities. On 1,024 test rows at seed 1729, the two rules agree on every decision with `k=2`. Their Brier losses are 0.2768 and 0.2350, respectively. With the default ten models each rule gets 1,002 labels right, yet they disagree on four rows. The Brier losses are 0.2402 and 0.0318.
     model: |
-      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and set the Gaussian separation parameter $s = \Phi^{-1}(\text{accuracy})$, where $\Phi^{-1}$ is the inverse standard normal CDF. Each base model $m \in \{1,\dots,K\}$ observes an independent noisy reading $t_m$ and reports its exact marginal posterior using the logistic sigmoid $\sigma(z) = (1 + e^{-z})^{-1}$:
+      Draw a balanced binary label $Y$. Each detector observes an independent Gaussian measurement given the label. With $s=\Phi^{-1}(\text{accuracy})$, $\epsilon=10^{-6}$ and $\sigma$ the logistic sigmoid, it reports
 
       $$
-      t_m = (2Y - 1)\,s + \varepsilon_m, \quad \varepsilon_m \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1),
-      \qquad p_m = \sigma(2 s\, t_m).
+      t_m=(2Y-1)s+\varepsilon_m,\qquad \varepsilon_m\sim\mathcal N(0,1),\qquad
+      p_m=\operatorname{clip}\big(\sigma(2st_m),\epsilon,1-\epsilon\big).
       $$
     roles:
-      - ["`m0` … `m9`", "Conditionally independent, calibrated binary classifiers of equal accuracy ($K = 10$ by default)."]
+      - ["`m0` … `m9`", "Conditionally independent binary classifiers of equal accuracy ($K = 10$ by default)."]
     oracle: |
-      Under balanced priors and conditional independence, Bayes' rule sums the individual log-odds $\operatorname{logit}(p_m) = \log\frac{p_m}{1 - p_m}$:
+      Each report contributes a log likelihood ratio $\ell_s(p)$. Between the clipping limits this equals $\operatorname{logit}(p)$. A report at a limit represents all measurements beyond the corresponding threshold. For $s>0$, set $a=\operatorname{logit}(1-\epsilon)/(2s)$. The upper endpoint contributes
 
       $$
-      q^\star(\mathbf{p}) = \sigma\!\left(\sum_{m=1}^{K} \operatorname{logit}(p_m)\right).
+      \ell_s(1-\epsilon)=\log\frac{\Phi(s-a)}{\Phi(-s-a)},\qquad
+      \ell_s(\epsilon)=-\ell_s(1-\epsilon).
+      $$
+
+      Here $\Phi$ is the standard normal CDF. A chance detector ($s=0$) reports 0.5 and contributes zero evidence. For other settings the generator bounds the argument of $\Phi^{-1}$ to $[0.500001,1-10^{-9}]$. Conditional independence gives
+
+      $$
+      q^\star(\mathbf p)=\sigma\!\left(\sum_{m=1}^K \ell_s(p_m)\right).
       $$
     oracle_kind: exact
     primary_knobs: ["k", "accuracy"]
-    intervention_note: >
-      Sweep `k` from 2 to 20 to compare decision accuracy against confidence quality: at `k = 2`, averaging
-      matches Bayes in classification decisions (0 disagreements at seed 1729) while already losing Brier
-      calibration (0.2768 vs 0.2350), and for `k >= 3` it diverges in both decisions and confidence.
+    intervention_note: |
+      Start with two models and compare their mean with the oracle at a threshold of 0.5. Then add models and measure how often the decisions differ. Compare Brier losses even when both rules reach the same accuracy.
     try_parameters: {"k": 2}
     try_label: "Two models (k=2)"
     sweep:
@@ -142,14 +139,10 @@ scenarios:
   miscalibration:
     title: Logit Miscalibration
     subtitle: Models of equal accuracy with heterogeneous temperature distortions on the log-odds scale.
-    challenge: >
-      Tests whether a fusion method can compensate for heterogeneous confidence calibration. All base models
-      carry identical discriminative information and preserve their binary argmax decisions, but their logits
-      are stretched or compressed by distinct temperature multipliers ranging from 0.5 to 2.5. Uncalibrated
-      probability averaging and unweighted voting are dominated by the overconfident members, inflating both
-      log-loss and Brier score.
+    challenge: |
+      Each model observes a separate measurement with the same signal strength. Multiplying its log odds by a positive constant changes its confidence while preserving its binary decision. The models can still disagree with one another. A majority vote is unchanged by this intervention, but a probability average can move.
     model: |
-      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and generate $K$ conditionally independent calibrated scores $u_m = \sigma(2 s\, t_m)$ with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). Assign evenly spaced reference multipliers $\tilde{\kappa}_m \in [0.5, 2.5]$ scaled by the exponent $\gamma = \text{temperature_range}$:
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and generate $K$ conditionally independent scores $u_m = \operatorname{clip}(\sigma(2 s\, t_m),10^{-6},1-10^{-6})$ with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). Assign evenly spaced reference multipliers $\tilde{\kappa}_m \in [0.5, 2.5]$ scaled by the exponent $\gamma = \text{temperature_range}$:
 
       $$
       \kappa_m = \tilde{\kappa}_m^{\,\gamma}, \qquad p_m = \sigma\!\left(\kappa_m \operatorname{logit}(u_m)\right).
@@ -159,20 +152,19 @@ scenarios:
     roles:
       - ["`m0` … `m5`", "Independent classifiers ordered from underconfident ($\\kappa_0 = 0.5$) to strongly overconfident ($\\kappa_5 = 2.5$)."]
     oracle: |
-      Inverting each temperature multiplier $\kappa_m$ restores calibrated log-likelihood ratios before summation:
+      Undo each multiplier to recover $u_m=\sigma(\operatorname{logit}(p_m)/\kappa_m)$. Use the [committee likelihood ratio](committee.md) $\ell_s$ for that score, including the Gaussian tail probability at either clipping limit.
 
       $$
-      q^\star(\mathbf{p}) = \sigma\!\left(\sum_{m=1}^{K} \frac{\operatorname{logit}(p_m)}{\kappa_m}\right),
+      q^\star(\mathbf p)=\sigma\!\left(\sum_{m=1}^K \ell_s(u_m)\right).
       $$
 
-      with exact tail-censored likelihood ratios at the numerical clipping boundary for every temperature setting. While `miscalibration` declares `log_loss` as its primary metric in metadata, the diagnostic profile below reports Brier loss for consistency across the catalog.
+      The primary metric is `log_loss`. The chart below reports Brier loss for comparison with the other scenarios.
     oracle_kind: exact
     primary_knobs: ["temperature_range", "k"]
-    intervention_note: >
-      Set `temperature_range=0.0` to obtain a perfectly calibrated control with identical underlying decisions,
-      then increase it toward `1.0` to isolate the cost of confidence mismatch under both Brier loss and log-loss.
+    intervention_note: |
+      Set `temperature_range=0.0` to remove the distortion. Increase it toward `1.0` and compare Brier loss and log loss on the same underlying measurements.
     try_parameters: {"temperature_range": 0.0}
-    try_label: "Calibrated control (temperature_range=0.0)"
+    try_label: "No distortion (temperature_range=0.0)"
     sweep:
       param: temperature_range
       values: [0.0, 0.25, 0.5, 0.75, 1.0]
@@ -181,13 +173,10 @@ scenarios:
   multiclass_committee:
     title: Multiclass Committee
     subtitle: Independent multiclass classifiers combining evidence across $C$ symmetric classes.
-    challenge: >
-      Extends the stationary independent baseline to $C$ classes. Base models receive independent Gaussian logit
-      perturbations around a boost on the true class. Because averaging probability vectors dampens sharp consensus
-      across multiple models, multiplicative aggregation in log space achieves substantially lower Brier loss
-      and sharper calibration than simple averaging.
+    challenge: |
+      Each model observes a noisy version of the same class signal. At the defaults, `accuracy=0.60` specifies a logit boost that gives 30.39% expected top-1 accuracy for one model across five classes. Combining eight independent models raises the expected Bayes accuracy to 53.30%.
     model: |
-      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ and define the monotone signal strength scale $s = \Phi^{-1}(\min(\text{accuracy}, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$, where $\Phi^{-1}$ is the inverse standard normal CDF. Here `accuracy` acts as a signal strength parameter rather than exact multiclass top 1 accuracy (at default $C = 5$ and `accuracy=0.60`, empirical single model accuracy is roughly 30.5%). For each model $m \in \{1,\dots,K\}$ and class $c \in \{0,\dots,C-1\}$, form noisy logits using the indicator $\mathbb{1}[c = Y]$ and apply softmax:
+      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ and define the monotone signal strength scale $s = \Phi^{-1}(\operatorname{clip}(\text{accuracy}, 0.500001, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$, where $\Phi^{-1}$ is the inverse standard normal CDF. For each model $m \in \{1,\dots,K\}$ and class $c \in \{0,\dots,C-1\}$, form noisy logits using the indicator $\mathbb{1}[c = Y]$ and apply softmax:
 
       $$
       z_{m,c} = s\,\mathbb{1}[c = Y] + \varepsilon_{m,c}, \quad \varepsilon_{m,c} \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1),
@@ -196,7 +185,9 @@ scenarios:
     roles:
       - ["`m0` … `m7`", "Conditionally independent, symmetric $C$-class classifiers ($K = 8$, $C = 5$ by default)."]
     oracle: |
-      The Gaussian class posterior combines centred log probabilities proportionally to signal strength $s$:
+      Averaging the logits divides the noise variance by $K$. Measure the averaged logits in units of their noise standard deviation $1/\sqrt K$. Given the standardised noise $z$ on the true class, all $C-1$ competing logits must fall below $z+s\sqrt{K}$ for a correct top-1 decision. The resulting accuracy is $\int \phi(z)\Phi(z+s\sqrt{K})^{C-1}\,dz$, with $\phi$ and $\Phi$ the standard normal density and CDF.
+
+      Even for one model, the posterior scales the reported logits by $s$. For $K$ independent models it combines their log probabilities as follows.
 
       $$
       q^\star_c(\mathbf{p}) \propto \exp\!\left(s \sum_{m=1}^{K} \log p_{m,c}\right).
@@ -259,25 +250,22 @@ scenarios:
   deadweight:
     title: Deadweight Noise
     subtitle: Informative classifiers diluted by noise models independent of the label and centred near 0.5.
-    challenge: >
-      Isolates the penalty of uniform pooling when a model pool contains uninformative members. Four calibrated
-      models carry genuine signal while six noise models emit probabilities near 0.5 that are independent of the
-      label. Unweighted averaging shrinks joint confidence toward 0.5, whereas pruning by individual rank (`Top-N`)
-      or regularised weighting easily separates signal from noise.
+    challenge: |
+      Four models carry information about the label. Six independent noise models report scores centred on 0.5. Averaging all ten tends to dilute confidence. This scenario tests whether a method can identify the four informative columns from the fitting data.
     model: |
-      Draw $Y \sim \operatorname{Bernoulli}(0.5)$. The first $K_{\text{good}} = \text{n_good}$ models follow the calibrated Gaussian detector law with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). The remaining $K_{\text{bad}} = \text{n_bad}$ models emit clipped Gaussian noise scores independent of $Y$:
+      Draw $Y \sim \operatorname{Bernoulli}(0.5)$. The first $K_{\text{good}} = \text{n_good}$ models follow the clipped Gaussian detector law with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). The remaining $K_{\text{bad}} = \text{n_bad}$ models emit clipped Gaussian noise scores independent of $Y$:
 
       $$
       p_m = \operatorname{clip}(0.5 + 0.05\, Z_m,\; 10^{-6},\; 1 - 10^{-6}), \qquad Z_m \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1).
       $$
     roles:
-      - ["`good0` … `good3`", "Calibrated binary classifiers with independent errors ($82\\%$ accuracy)."]
+      - ["`good0` … `good3`", "Binary classifiers with independent errors ($82\\%$ accuracy)."]
       - ["`bad0` … `bad5`", "Noise models independent of $Y$, clustered tightly around $0.5$."]
     oracle: |
-      Because noise models carry zero log-likelihood ratio with respect to $Y$, the Bayes posterior sums log-odds over the informative subset only:
+      Noise scores have the same distribution in both classes. Their likelihood ratios are one, even when a score differs from 0.5. For each informative score use the [committee log likelihood ratio](committee.md) $\ell_s(p)$, equal to the logit in the interior and a Gaussian tail log ratio at a clipping limit.
 
       $$
-      q^\star(\mathbf{p}) = \sigma\!\left(\sum_{m=1}^{K_{\text{good}}} \operatorname{logit}(p_m)\right).
+      q^\star(\mathbf p)=\sigma\!\left(\sum_{m=1}^{K_{\text{good}}} \ell_s(p_m)\right).
       $$
     oracle_kind: exact
     primary_knobs: ["n_bad", "n_good"]
@@ -294,21 +282,18 @@ scenarios:
   needle:
     title: Needle in a Haystack
     subtitle: Three informative classifiers buried inside 97 noise distractors.
-    challenge: >
-      Stresses pool selection in wide candidate sets and exposes selection overfitting. Only 3 of 100 base models
-      observe the label; the remaining 97 emit random noise. On small fitting sets, unregularised or dense combiners
-      fit spurious weights to dozens of noise columns, inflating variance and inference cost, whereas parsimonious
-      selectors must recover the sparse three-model support without overfitting.
+    challenge: |
+      Only three of the 100 columns carry information about the label. With a small fitting sample, one of the 97 noise models may look predictive by chance. Compare which columns a method selects across seeds and whether those selections help on the test split.
     model: |
-      Identical generative law to `deadweight`, scaled to a wide pool with $K_{\text{good}} = 3$ calibrated detectors ($\text{accuracy} = 0.80$) and $K_{\text{bad}} = 97$ noise models independent of $Y$, where $p_m = \operatorname{clip}(0.5 + 0.05\, Z_m, 10^{-6}, 1 - 10^{-6})$ with $Z_m \sim \mathcal{N}(0, 1)$.
+      Identical generative law to `deadweight`, scaled to a wide pool with $K_{\text{good}} = 3$ clipped Gaussian detectors ($\text{accuracy} = 0.80$) and $K_{\text{bad}} = 97$ noise models independent of $Y$, where $p_m = \operatorname{clip}(0.5 + 0.05\, Z_m, 10^{-6}, 1 - 10^{-6})$ with $Z_m \sim \mathcal{N}(0, 1)$.
     roles:
-      - ["`good0` … `good2`", "Three conditionally independent calibrated models ($80\\%$ accuracy)."]
+      - ["`good0` … `good2`", "Three conditionally independent models ($80\\%$ accuracy)."]
       - ["`bad0` … `bad96`", "Ninety-seven noise distractors independent of $Y$."]
     oracle: |
-      Sum of log-odds restricted to the three informative models:
+      Only the informative columns contribute evidence. For each one use the [committee log likelihood ratio](committee.md) $\ell_s(p)$, equal to the logit in the interior and a Gaussian tail log ratio at a clipping limit.
 
       $$
-      q^\star(\mathbf{p}) = \sigma\!\left(\sum_{m=1}^{3} \operatorname{logit}(p_m)\right).
+      q^\star(\mathbf p)=\sigma\!\left(\sum_{m=1}^{K_{\text{good}}} \ell_s(p_m)\right).
       $$
     oracle_kind: exact
     primary_knobs: ["n_bad", "n_good"]
@@ -440,26 +425,25 @@ scenarios:
   saturated:
     title: Saturated Pool
     subtitle: Six accurate multiclass models sharing nearly identical logit noise.
-    challenge: >
-      Tests parsimony and the principle of doing no harm in a redundant pool of strong models. Six 4-class
-      classifiers each achieve roughly 95% accuracy but share 95% of their Gaussian logit noise (`corr=0.95`),
-      leaving negligible headroom above a single strong model. Complex fusion rules should neither degrade
-      calibration nor pay the inference cost of retaining all six redundant models when one or two suffice.
+    challenge: |
+      The six models share 95% of the noise variance in each class logit. With the default four classes and `accuracy=0.95`, one model has 89.88% expected top-1 accuracy. The Bayes decision using all six reaches 90.59%. A method can therefore improve its probability estimates while gaining little in classification accuracy.
     model: |
-      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$, let $\mathbf{e}_Y \in \{0, 1\}^C$ be the one-hot basis vector for class $Y$, and define the monotone signal strength scale $s = \Phi^{-1}(\min(\text{accuracy}, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$. Here `accuracy` acts as a signal strength parameter (at default $C = 4$ and `accuracy=0.95`, empirical single model accuracy is roughly 89.9%). Draw a shared noise vector $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise vectors $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ (where $I_C$ is the $C \times C$ identity matrix), combined with shared variance weight $\rho = \text{corr}$:
+      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$, let $\mathbf{e}_Y \in \{0, 1\}^C$ be the one-hot basis vector for class $Y$, and define the monotone signal strength scale $s = \Phi^{-1}(\operatorname{clip}(\text{accuracy}, 0.500001, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$. Draw a shared noise vector $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise vectors $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ (where $I_C$ is the $C \times C$ identity matrix), combined with shared variance weight $\rho = \text{corr}$:
 
       $$
       \mathbf{z}_m = s\,\mathbf{e}_Y + \sqrt{\rho}\,\boldsymbol{\eta} + \sqrt{1-\rho}\,\boldsymbol{\varepsilon}_m,
       \qquad \mathbf{p}_m = \operatorname{softmax}(\mathbf{z}_m).
       $$
     roles:
-      - ["`m0` … `m5`", "Six strong, nearly redundant 4-class models ($95\\%$ accuracy, $\\rho = 0.95$ shared logit noise)."]
+      - ["`m0` … `m5`", "Six strong, nearly redundant 4-class models ($89.88\\%$ expected accuracy, $\\rho = 0.95$ shared logit noise)."]
     oracle: |
-      The multiclass Gaussian posterior rescales the pooled centred log probabilities to discount the shared noise variance:
+      Averaging $K$ logits reduces their noise variance to $v=\rho+(1-\rho)/K$. The expected top-1 accuracy follows the [independent committee calculation](multiclass_committee.md) with effective separation $s/\sqrt{v}$. The class posterior accounts for this variance and for the scale of the individual reports.
 
       $$
-      q^\star_c(\mathbf{p}) \propto \exp\!\left(\frac{s}{1 + (K-1)\rho} \sum_{m=1}^{K} \log p_{m,c}\right).
+      q^\star_c(\mathbf p)\propto\exp\!\left(\frac{s}{1+(K-1)\rho}\sum_{m=1}^{K}\log p_{m,c}\right).
       $$
+
+      At $\rho=1$ all reports coincide. The posterior reduces to $q^\star_c\propto p_{1,c}^{s}$, so even one model can benefit from recalibration.
     oracle_kind: exact
     primary_knobs: ["corr", "k"]
     intervention_note: >
@@ -475,11 +459,8 @@ scenarios:
   correlated:
     title: Correlated Block
     subtitle: Eight models with correlated errors outvoting two independent models of equal marginal accuracy.
-    challenge: >
-      Exposes the failure of unweighted averaging and selection by individual accuracy (`Top-N`) under correlated
-      errors. All ten base models share the exact same 75% marginal accuracy, so no individual metric can distinguish
-      them. However, eight models share a common noise source (correlation 0.85) while two observe independent errors;
-      naive averaging counts the redundant block four times too heavily.
+    challenge: |
+      Each of the ten models is correct on 75% of cases in expectation. Eight share a common source of error, while two make independent observations. Ranking models by marginal accuracy alone cannot distinguish the two groups. Their joint predictions can.
     model: |
       Draw $Y \sim \operatorname{Bernoulli}(0.5)$, signal $\mu = (2Y - 1)\,s$ with $s = \Phi^{-1}(\text{accuracy})$, a shared block disturbance $\eta \sim \mathcal{N}(0, 1)$, and independent noise $\varepsilon_m \sim \mathcal{N}(0, 1)$. With block correlation $\rho = \text{corr}$ and pool size $K = n_{\text{block}} + n_{\text{diverse}}$, latent readings satisfy:
 
@@ -496,16 +477,19 @@ scenarios:
       - ["`block0` … `block7`", "Eight models sharing a common noise component ($\\rho = 0.85$, identical $75\\%$ marginal accuracy)."]
       - ["`diverse0`, `diverse1`", "Two models with independent errors and the same $75\\%$ marginal accuracy."]
     oracle: |
-      The linear Gaussian discriminant weights the log-odds of each model by the inverse noise covariance $\Sigma^{-1}$ (with $\mathbf{1}$ denoting the all-ones vector), heavily discounting the correlated block:
+      Let $B$ contain the $b>0$ block models. Their mean logit has the variance of a single logit multiplied by $\rho+(1-\rho)/b$. The posterior discounts the block accordingly.
 
       $$
-      q^\star(\mathbf{p}) = \sigma\!\left(\mathbf{1}^\top \Sigma^{-1} \operatorname{logit}(\mathbf{p})\right).
+      q^\star(\mathbf p)=\sigma\!\left(
+      \frac{\sum_{m\in B}\operatorname{logit}(p_m)}{1+(b-1)\rho}
+      +\sum_{m\notin B}\operatorname{logit}(p_m)\right).
       $$
+
+      At the default $b=8$ and $\rho=0.85$, the expected log likelihood ratio given $Y=1$ matches that of $8/6.95\approx 1.15$ independent models. At $\rho=1$ its members give identical reports and the entire block counts once. With `n_block=0`, omit the first term.
     oracle_kind: exact
     primary_knobs: ["corr", "n_block", "n_diverse"]
-    intervention_note: >
-      Sweep `corr` from `0.0` (identical to an independent committee) to `0.95` while holding marginal accuracy
-      fixed to isolate the exact penalty of ignoring error covariance across models.
+    intervention_note: |
+      Sweep `corr` from `0.0` (independent errors) to `1.0` (identical reports within the block) and compare the weight given to the independent models.
     try_parameters: {"corr": 0.0}
     try_label: "Independent control (corr=0.0)"
     sweep:
@@ -642,15 +626,9 @@ scenarios:
 
   difficulty_correlation:
     title: Difficulty Linked Correlation
-    subtitle: Latent difficulty switches between independent easy rows and strongly correlated hard rows, exposing a nonlinear gap beyond all linear logit rules.
-    challenge: >
-      In stationary error correlation scenarios, a single constant covariance matrix governs every row, so a linear
-      combiner in logit space remains optimal. Here the correlation regime is latent and varies by instance: easy
-      rows draw independent errors across all six base models, whereas hard rows share a strong common noise factor
-      ($\rho = 0.92$). The difficulty indicator is unobserved, yet the dispersion of the base predictions within each
-      row reveals it. Eerily unanimous agreement among models signals a correlated hard row rather than six
-      independent confirmations, so every linear combiner becomes overconfident on hard rows while nonlinear methods
-      can dampen confidence selectively using cross model spread.
+    subtitle: Shared errors change how strongly to trust agreement among models.
+    challenge: |
+      On easy rows the six models observe independent noise. On hard rows they share a noise component. Closely clustered scores are more common in the hard regime. Two rows can have the same mean logit but call for different confidence levels. The effect appears in Brier loss even when the predicted class stays the same.
     model: |
       Draw $Y \sim \operatorname{Bernoulli}(0.5)$ and latent difficulty $H \sim \operatorname{Bernoulli}(\pi_H)$ with $\pi_H = \text{hard_fraction} = 0.45$. Set $s_0 = \Phi^{-1}(\text{easy_accuracy})$ and $s_1 = \Phi^{-1}(\text{hard_accuracy})$, where $\Phi^{-1}$ is the standard normal quantile function. Conditional on $(Y, H)$, draw latent scores $\mathbf{t} \in \mathbb{R}^K$ from
 
@@ -669,12 +647,13 @@ scenarios:
       q^\star(Y = 1 \mid \mathbf{p}) = \frac{\sum_{h \in \{0, 1\}} \Pr(H = h)\, f_h(\bar{t}, S^2 \mid Y = 1)}{\sum_{y \in \{0, 1\}} \sum_{h \in \{0, 1\}} \Pr(H = h)\, f_h(\bar{t}, S^2 \mid Y = y)},
       $$
 
-      where $\log f_h(\bar{t}, S^2 \mid Y = y) = -\tfrac{1}{2}\bigl[\log(1 + (K-1)\rho_h) + (K-1)\log(1-\rho_h) + \frac{K(\bar{t} - (2y-1)s_h)^2}{1+(K-1)\rho_h} + \frac{S^2}{1-\rho_h}\bigr]$ with $\rho_0 = 0$ and $\rho_1 = \rho$. Because $S^2$ enters quadratically inside the mixture weights, no linear function of logits can match $q^\star$.
+      where, up to a common additive constant, $\log f_h(\bar{t}, S^2 \mid Y = y) = -\tfrac{1}{2}\bigl[\log(1 + (K-1)\rho_h) + (K-1)\log(1-\rho_h) + \frac{K(\bar{t} - (2y-1)s_h)^2}{1+(K-1)\rho_h} + \frac{S^2}{1-\rho_h}\bigr]$ with $\rho_0 = 0$ and $\rho_1 = \rho$.
+
+      Within either regime the class log odds are $2Ks_h\bar{t}/[1+(K-1)\rho_h]$. Both have the sign of $\bar t$, so the mixture makes the same decision at 0.5 as a sum of logits. The default posterior also depends on the spread $S^2$ because the two regimes assign different probabilities to the same amount of agreement.
     oracle_kind: exact
     primary_knobs: ["hard_corr", "hard_fraction", "hard_accuracy"]
-    intervention_note: >
-      Set `hard_corr=0.0` to collapse the correlation difference between easy and hard rows (making linear logit
-      stacking nearly optimal), then raise `hard_corr` toward `0.97` to widen the nonlinear dispersion gap.
+    intervention_note: |
+      Set `hard_corr=0.0` to make dispersion uninformative about the regime. Different signal strengths can still make the posterior nonlinear in the mean logit. Increasing `hard_corr` lets a method use the spread of the logits as well.
     try_parameters: {"hard_corr": 0.0}
     try_label: "Independent hard rows (hard_corr=0.0)"
     sweep:
@@ -688,26 +667,23 @@ scenarios:
   hardveto:
     title: Hard Veto
     subtitle: Conjunctive label ($Y = \text{presence} \land \text{safe}$) requiring a veto gate over false alarms.
-    challenge: >
-      Isolates multiplicative conjunction between two distinct groups of detectors: three models detect signal
-      presence and three detect whether the case is safe. A high presence score must be vetoed whenever safety
-      fails. Because linear averaging trades high presence off against low safety, it predicts roughly 0.5 on
-      unsafe alarms where the true probability is near zero; min-like or multiplicative gates recover the veto.
+    challenge: |
+      Three detectors estimate presence and three estimate safety. If the two groups give posterior probabilities 0.99 and 0.01, their mean is 0.5. The probability that both conditions hold is only 0.0099 under the default prior.
     model: |
-      Draw independent latent bits $A, B \sim \operatorname{Bernoulli}(0.5)$ representing presence ($A$) and safety ($B$), and set $Y = A \land B$. Each condition is observed by `rep` $= 3$ conditionally independent calibrated Gaussian detectors: $p_{A,i}$ with `acc_detect` $= 0.85$ and $p_{B,i}$ with `acc_veto` $= 0.88$. Optional `positive_prevalence` and `decisive_fraction` reweight the Boolean pattern prior.
+      Draw independent latent bits $A, B \sim \operatorname{Bernoulli}(0.5)$ representing presence ($A$) and safety ($B$), and set $Y = A \land B$. Each condition is observed by `rep` $= 3$ conditionally independent clipped Gaussian detectors: $p_{A,i}$ with `acc_detect` $= 0.85$ and $p_{B,i}$ with `acc_veto` $= 0.88$. Optional `positive_prevalence` and `decisive_fraction` reweight the Boolean pattern prior.
     roles:
       - ["`detect0` … `detect2`", "Replicate detectors observing the latent presence condition $A$ ($85\\%$ accuracy)."]
       - ["`veto0` … `veto2`", "Replicate detectors observing the latent safety condition $B$ ($88\\%$ accuracy)."]
     oracle: |
-      Aggregate the replicate detectors of each condition via log-odds summation to form $\hat{p}_A$ and $\hat{p}_B$; under the default prior of independent bits, the Bayes posterior is their product:
+      For each bit $j$, sum the [committee log likelihood ratios](committee.md) of its detectors. Each contribution $\ell_{s_j}$ equals the logit inside the clipping interval and uses the Gaussian tail probability at either endpoint. With independent fair bits, $\hat p_j=\sigma(\sum_i\ell_{s_j}(p_{j,i}))$.
+
+      Both presence and safety must hold. Under the default prior,
 
       $$
-      q^\star(\mathbf{p}) = \hat{p}_A \cdot \hat{p}_B,
-      \qquad \hat{p}_A = \sigma\!\left(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{A,i})\right),
-      \quad \hat{p}_B = \sigma\!\left(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{B,i})\right).
+      q^\star(\mathbf p)=\hat p_A\hat p_B.
       $$
 
-      When prevalence or decisive fraction controls are active, the oracle integrates detector likelihoods over the reweighted Boolean state prior.
+      Changing `positive_prevalence` or `decisive_fraction` reweights the Boolean patterns. The oracle then sums the likelihoods of positive patterns under that prior and divides by the likelihood of all patterns.
     oracle_kind: exact
     decisive: "Negative instance where presence holds but safety fails ($A = 1,\\; B = 0$)."
     primary_knobs: ["decisive_fraction", "acc_veto", "rep"]
@@ -724,28 +700,29 @@ scenarios:
   hardrescue:
     title: Hard Rescue
     subtitle: Disjunctive label ($Y = C_1 \lor \dots \lor C_d$) where a single firing condition suffices.
-    challenge: >
-      The dual of `hardveto`: a positive outcome occurs if *any* of $d$ latent conditions holds, each monitored
-      by replicate detectors. When only one condition fires, probability averaging dilutes its strong positive
-      signal across the remaining inactive groups, whereas max-like or noisy-OR fusion preserves the rescue.
+    challenge: |
+      One trigger suffices for a positive label. Averaging the detector scores can dilute the signal from an active trigger. Compare how often a fusion method misses positives when a single trigger fires and when several fire together.
     model: |
-      Draw $d = \text{n_detect}$ independent latent bits $C_1, \dots, C_d \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigvee_{j=1}^{d} C_j$. Each condition $C_j$ is observed by `rep` $= 2$ conditionally independent calibrated detectors $p_{j,i}$ of accuracy $0.88$.
+      Draw $d = \text{n_detect}$ independent latent bits $C_1, \dots, C_d \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigvee_{j=1}^{d} C_j$. Each condition $C_j$ is observed by `rep` $= 2$ conditionally independent clipped Gaussian detectors $p_{j,i}$ of accuracy $0.88$.
     roles:
       - ["`c0_d0`, `c0_d1`", "Replicate detectors for latent trigger condition $C_1$."]
       - ["`c1_d0`, `c1_d1`", "Replicate detectors for latent trigger condition $C_2$."]
       - ["`c2_d0`, `c2_d1`", "Replicate detectors for latent trigger condition $C_3$."]
     oracle: |
-      Form each condition posterior $\hat{p}_j = \sigma\!\bigl(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{j,i})\bigr)$ by summing its replicate log-odds; under independent bits, Bayes' rule gives the noisy-OR:
+      For each bit $j$, sum the [committee log likelihood ratios](committee.md) of its detectors. Each contribution $\ell_{s_j}$ equals the logit inside the clipping interval and uses the Gaussian tail probability at either endpoint. With independent fair bits, $\hat p_j=\sigma(\sum_i\ell_{s_j}(p_{j,i}))$.
+
+      At least one condition must hold. Under the default prior the probability of a positive label is one minus the probability that all conditions fail.
 
       $$
-      q^\star(\mathbf{p}) = 1 - \prod_{j=1}^{d} (1 - \hat{p}_j).
+      q^\star(\mathbf p)=1-\prod_{j=1}^d(1-\hat p_j).
       $$
+
+      Changing `positive_prevalence` or `decisive_fraction` reweights the Boolean patterns. The oracle then sums the likelihoods of positive patterns under that prior and divides by the likelihood of all patterns.
     oracle_kind: exact
     decisive: "Positive instance triggered by exactly one active condition ($\\sum_{j=1}^{d} C_j = 1$)."
     primary_knobs: ["decisive_fraction", "n_detect"]
-    intervention_note: >
-      Increase `decisive_fraction` or `n_detect` to amplify positives triggered by a single condition, where
-      averaging suffers severe dilution.
+    intervention_note: |
+      Increase `decisive_fraction` to produce more positives triggered by a single condition. Vary `n_detect` separately. Under independent fair bits the share of such positives is $d/(2^d-1)$, which decreases as the number of triggers grows.
     try_parameters: {"decisive_fraction": 0.8}
     try_label: "Single-condition positives (decisive_fraction=0.8)"
     sweep:
@@ -756,27 +733,27 @@ scenarios:
   weakest_link:
     title: Weakest Link
     subtitle: Conjunction of $m$ conditions ($Y = \bigwedge_{j=1}^m C_j$) where any single failed link breaks the chain.
-    challenge: >
-      Generalises `hardveto` to a conjunction of $m$ conditions (default $m = 4$, 8 detectors). The positive class
-      occupies a single corner of the $m$-dimensional hypercube, and linear boundaries cannot prevent $m-1$ strong
-      links from compensating for one failed link. Increasing $m$ probes both nonlinear expressivity and search depth.
+    challenge: |
+      An AND rule on known bits is easy to classify by counting them. Here the inputs are uncertain. Three strong links can raise the average score even when the remaining link has almost certainly failed. The posterior for the entire chain can never exceed the smallest link probability under the default prior.
     model: |
-      Draw $m$ independent latent bits $C_1, \dots, C_m \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigwedge_{j=1}^{m} C_j$. Each link $C_j$ is observed by `rep` $= 2$ calibrated detectors $p_{j,i}$ ($\text{accuracy} = 0.85$).
+      Draw $m$ independent latent bits $C_1, \dots, C_m \sim \operatorname{Bernoulli}(0.5)$ and set $Y = \bigwedge_{j=1}^{m} C_j$. Each link $C_j$ is observed by `rep` $= 2$ clipped Gaussian detectors $p_{j,i}$ ($\text{accuracy} = 0.85$).
     roles:
       - ["`link0_d0` … `link3_d1`", "Pairs of replicate detectors observing each of the $m = 4$ required chain links."]
     oracle: |
-      Product of the $m$ condition posteriors across links under independent bits:
+      For each bit $j$, sum the [committee log likelihood ratios](committee.md) of its detectors. Each contribution $\ell_{s_j}$ equals the logit inside the clipping interval and uses the Gaussian tail probability at either endpoint. With independent fair bits, $\hat p_j=\sigma(\sum_i\ell_{s_j}(p_{j,i}))$.
+
+      All links must hold. Under the default prior,
 
       $$
-      q^\star(\mathbf{p}) = \prod_{j=1}^{m} \hat{p}_j,
-      \qquad \hat{p}_j = \sigma\!\left(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{j,i})\right).
+      q^\star(\mathbf p)=\prod_{j=1}^m\hat p_j.
       $$
+
+      Changing `positive_prevalence` or `decisive_fraction` reweights the Boolean patterns. The oracle then sums the likelihoods of positive patterns under that prior and divides by the likelihood of all patterns.
     oracle_kind: exact
     decisive: "Negative instance in which exactly one of the $m$ links fails ($\\sum_{j=1}^{m} C_j = m - 1$)."
     primary_knobs: ["m", "decisive_fraction"]
-    intervention_note: >
-      Increase chain length `m` from `2` to `6` to watch additive models fall progressively farther behind
-      conjunctive or min-based fusion rules.
+    intervention_note: |
+      Vary `m` from 2 to 6. With independent bits the positive rate falls from 1/4 to 1/64. Set `positive_prevalence` explicitly to compare chain lengths at a common class balance.
     try_parameters: {"m": 2}
     try_label: "Chain of two links (m=2)"
     sweep:
@@ -786,31 +763,31 @@ scenarios:
 
   two_pathways:
     title: Two Pathways
-    subtitle: Disjunctive normal form $Y = (A \land B) \lor (C \land D)$, provably not linearly separable.
-    challenge: >
-      The canonical compositional benchmark of FusionBench. Because the positive region is the union of two
-      disjoint conjunctions in distinct coordinates, no hyperplane in probability or logit space can separate
-      the true combinations $(A \land B)$ and $(C \land D)$ from mixed pairs such as $(A \land C)$. Reaching the
-      oracle requires a depth-2 alternating composition (such as $\max(\min(A, B), \min(C, D))$ or noisy-OR of products).
+    subtitle: A positive label requires a complete pair, $Y=(A\land B)\lor(C\land D)$.
+    challenge: |
+      The patterns 1100 and 0011 are positive, while 1010 and 0101 are negative. The two pairs of patterns have the same midpoint, so no linear threshold on the bits separates them. With noisy detectors, taking the maximum of the two pairwise minima also misses information. For four bit probabilities of 0.5 this score is 0.5, while the probability of at least one complete pair is 7/16.
     model: |
-      Draw four independent latent bits $A, B, C, D \sim \operatorname{Bernoulli}(0.5)$ and set $Y = (A \land B) \lor (C \land D)$. Each bit $v \in \{A, B, C, D\}$ is observed by `rep` $= 3$ independent calibrated detectors $p_{v,i}$ with $\text{accuracy} = 0.90$ (12 base models total).
+      Draw four independent latent bits $A, B, C, D \sim \operatorname{Bernoulli}(0.5)$ and set $Y = (A \land B) \lor (C \land D)$. Each bit $v \in \{A, B, C, D\}$ is observed by `rep` $= 3$ independent clipped Gaussian detectors $p_{v,i}$ with $\text{accuracy} = 0.90$ (12 base models total).
     roles:
       - ["`a_d0` … `a_d2`", "Three replicate detectors for condition $A$ (pathway 1)."]
       - ["`b_d0` … `b_d2`", "Three replicate detectors for condition $B$ (pathway 1)."]
       - ["`c_d0` … `c_d2`", "Three replicate detectors for condition $C$ (pathway 2)."]
       - ["`d_d0` … `d_d2`", "Three replicate detectors for condition $D$ (pathway 2)."]
     oracle: |
-      Combine the replicate detectors for each condition $v \in \{A, B, C, D\}$ via $\hat{p}_v = \sigma\!\bigl(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{v,i})\bigr)$, then apply noisy-OR over the two pathway products:
+      For each bit $j$, sum the [committee log likelihood ratios](committee.md) of its detectors. Each contribution $\ell_{s_j}$ equals the logit inside the clipping interval and uses the Gaussian tail probability at either endpoint. With independent fair bits, $\hat p_j=\sigma(\sum_i\ell_{s_j}(p_{j,i}))$.
+
+      Both pathways can succeed together. Under the default prior, subtract their joint success probability when combining the two products.
 
       $$
-      q^\star(\mathbf{p}) = 1 - \bigl(1 - \hat{p}_A \hat{p}_B\bigr)\bigl(1 - \hat{p}_C \hat{p}_D\bigr).
+      q^\star(\mathbf p)=1-(1-\hat p_A\hat p_B)(1-\hat p_C\hat p_D).
       $$
+
+      Changing `positive_prevalence` or `decisive_fraction` reweights the Boolean patterns. The oracle then sums the likelihoods of positive patterns under that prior and divides by the likelihood of all patterns.
     oracle_kind: exact
     decisive: "Positive instance satisfied exclusively via the second pathway ($C \\land D = 1$ while $A \\land B = 0$)."
     primary_knobs: ["decisive_fraction", "accuracy", "rep"]
-    intervention_note: >
-      Lower `decisive_fraction` (for example, to `0.05`) to make the second pathway rare during fitting and test
-      whether structural search still recovers both branches rather than collapsing onto $A \land B$ alone.
+    intervention_note: |
+      Lower `decisive_fraction` to 0.05. Only 5% of positive rows then depend exclusively on the second pathway, on both splits. Check whether a fitted rule still recognises those cases.
     try_parameters: {"decisive_fraction": 0.05}
     try_label: "Rare second pathway (decisive_fraction=0.05)"
     sweep:
@@ -820,22 +797,21 @@ scenarios:
 
   parity:
     title: Parity / XOR
-    subtitle: Non-monotone interaction $Y = C_1 \oplus C_2$ where every base model has zero marginal correlation with $Y$.
-    challenge: >
-      An explicit boundary case that defeats *both* linear stacking and monotone ensemble operators
-      (`mean`, `min`, `max`, weighted averages). Because the two latent bits are balanced and independent, every
-      individual detector has 50% marginal accuracy on the target label: individual ranking (`Top-N`) is blind,
-      and any monotone fusion function collapses near the 0.5 prior. Only non-monotone interaction models can solve it.
+    subtitle: Every detector on its own is independent of the label $Y=C_1\oplus C_2$.
+    challenge: |
+      Each detector helps estimate one bit, yet its accuracy on the label is 50% in expectation. Raising the probability of one bit increases the chance of a positive label if the other bit is probably zero, and decreases it if the other bit is probably one. A fixed monotone rule cannot represent both effects.
     model: |
-      Draw independent bits $C_1, C_2 \sim \operatorname{Bernoulli}(0.5)$ and set $Y = C_1 \oplus C_2$ (exclusive OR). Each bit $j \in \{1, 2\}$ is observed by `rep` $= 2$ independent calibrated detectors $p_{j,i}$ (accuracy $0.92$ by default; $C_2$ can be weakened independently via `second_accuracy`).
+      Draw independent bits $C_1, C_2 \sim \operatorname{Bernoulli}(0.5)$ and set $Y = C_1 \oplus C_2$ (exclusive OR). Each bit $j \in \{1, 2\}$ is observed by `rep` $= 2$ independent clipped Gaussian detectors $p_{j,i}$ with accuracy $0.92$ by default. Change `second_accuracy` to weaken the detectors of $C_2$ independently.
     roles:
       - ["`c0_d0`, `c0_d1`", "Replicate detectors for the first latent bit $C_1$."]
       - ["`c1_d0`, `c1_d1`", "Replicate detectors for the second latent bit $C_2$."]
     oracle: |
-      Aggregate each bit's replicate detectors via $\hat{p}_j = \sigma\!\bigl(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{j,i})\bigr)$. The exact XOR posterior is non-monotone in both arguments:
+      For each bit $j$, sum the [committee log likelihood ratios](committee.md) of its detectors. Each contribution $\ell_{s_j}$ equals the logit inside the clipping interval and uses the Gaussian tail probability at either endpoint. With independent fair bits, $\hat p_j=\sigma(\sum_i\ell_{s_j}(p_{j,i}))$.
+
+      The two bits must disagree. Under this prior,
 
       $$
-      q^\star(\mathbf{p}) = \hat{p}_1(1 - \hat{p}_2) + (1 - \hat{p}_1)\hat{p}_2.
+      q^\star(\mathbf p)=\hat p_1(1-\hat p_2)+(1-\hat p_1)\hat p_2.
       $$
     oracle_kind: exact
     primary_knobs: ["second_accuracy", "accuracy"]
@@ -852,22 +828,24 @@ scenarios:
   compound:
     title: Compound Gate
     subtitle: Mixed disjunction and veto $Y = (\text{core} \lor \text{rescue}) \land \text{safe}$ requiring nested structure.
-    challenge: >
-      Combines three distinct ensemble roles in one rule: a moderate core detector group, a precise rescue group,
-      and an overriding safety veto. A rescue signal should raise the prediction *only* when the safety check
-      passes; flat linear combinations cannot respect this asymmetric interaction between rescue and veto.
+    challenge: |
+      Evidence of a rescue matters most when the core condition is unlikely and safety is likely. Under the default prior, increasing the rescue probability by $\delta$ raises the final probability by $\delta(1-\hat p_{\text{core}})\hat p_{\text{safe}}$. A fixed weight on the rescue score cannot track this change.
     model: |
-      Draw independent latent bits $C_{\text{core}}, C_{\text{rescue}}, C_{\text{safe}} \sim \operatorname{Bernoulli}(0.5)$ and set $Y = (C_{\text{core}} \lor C_{\text{rescue}}) \land C_{\text{safe}}$. Each condition is observed by `rep` $= 3$ independent calibrated detectors with accuracies $(0.78,\, 0.90,\, 0.90)$ respectively.
+      Draw independent latent bits $C_{\text{core}}, C_{\text{rescue}}, C_{\text{safe}} \sim \operatorname{Bernoulli}(0.5)$ and set $Y = (C_{\text{core}} \lor C_{\text{rescue}}) \land C_{\text{safe}}$. Each condition is observed by `rep` $= 3$ independent clipped Gaussian detectors with accuracies $(0.78,\, 0.90,\, 0.90)$ respectively.
     roles:
       - ["`core0` … `core2`", "Detectors for the core condition ($78\\%$ accuracy)."]
       - ["`rescue0` … `rescue2`", "Backup rescue detectors ($90\\%$ accuracy)."]
       - ["`safe0` … `safe2`", "Safety veto detectors ($90\\%$ accuracy)."]
     oracle: |
-      Aggregate each condition's replicate detectors via log-odds summation to obtain $\hat{p}_{\text{core}}, \hat{p}_{\text{rescue}}, \hat{p}_{\text{safe}}$, then nest the noisy-OR of core and rescue inside the safety product:
+      For each bit $j$, sum the [committee log likelihood ratios](committee.md) of its detectors. Each contribution $\ell_{s_j}$ equals the logit inside the clipping interval and uses the Gaussian tail probability at either endpoint. With independent fair bits, $\hat p_j=\sigma(\sum_i\ell_{s_j}(p_{j,i}))$.
+
+      Under the default prior, safety must hold and at least one of the other bits must be active.
 
       $$
-      q^\star(\mathbf{p}) = \Bigl(1 - (1 - \hat{p}_{\text{core}})(1 - \hat{p}_{\text{rescue}})\Bigr)\,\hat{p}_{\text{safe}}.
+      q^\star(\mathbf p)=\big[1-(1-\hat p_{\text{core}})(1-\hat p_{\text{rescue}})\big]\hat p_{\text{safe}}.
       $$
+
+      Changing `positive_prevalence` or `decisive_fraction` reweights the Boolean patterns. The oracle then sums the likelihoods of positive patterns under that prior and divides by the likelihood of all patterns.
     oracle_kind: exact
     decisive: "Positive instance rescued solely by the backup condition ($C_{\\text{core}} = 0,\\; C_{\\text{rescue}} = 1,\\; C_{\\text{safe}} = 1$)."
     primary_knobs: ["decisive_fraction", "acc_rescue", "acc_safe"]
@@ -992,14 +970,11 @@ scenarios:
   # =========================================================================
   gated_experts:
     title: Gated Experts
-    subtitle: Mixture of experts where a marginally uninformative selector indicates which expert to trust.
-    challenge: >
-      Isolates conditional context routing (Jacobs et al., 1991). The `selector` model predicts a hidden region
-      indicator that is independent of the target label, so `selector` has **50% marginal accuracy** and poor
-      standalone Brier loss. Yet without it, the two experts cancel each other out because each predicts random
-      noise outside its own region. Marginal model filters and fixed linear combiners fail completely.
+    subtitle: A selector with chance accuracy on the target tells us how to weight two experts.
+    challenge: |
+      The selector predicts which expert has information about the target on this row. The region and the label are independent, so ranking models by marginal accuracy can discard this useful selector. Even without it, each expert is correct on 70% of cases in expectation under the defaults. The benefit of routing comes from changing their weights across rows.
     model: |
-      Draw independent latent region $Z \sim \operatorname{Bernoulli}(0.5)$, label $Y \sim \operatorname{Bernoulli}(0.5)$, and independent distractor bits $R_A, R_B \sim \operatorname{Bernoulli}(0.5)$. Three calibrated Gaussian detectors report probabilities $(p_S, p_A, p_B)$:
+      Draw independent latent region $Z \sim \operatorname{Bernoulli}(0.5)$, label $Y \sim \operatorname{Bernoulli}(0.5)$, and independent distractor bits $R_A, R_B \sim \operatorname{Bernoulli}(0.5)$. Three clipped Gaussian detectors report probabilities $(p_S, p_A, p_B)$:
 
       $$
       p_S \text{ detects } Z \text{ (acc. } 0.92\text{)}, \qquad
@@ -1007,15 +982,17 @@ scenarios:
       p_B \text{ detects } \begin{cases} R_B & Z=0 \\ Y & Z=1 \end{cases} \text{ (acc. } 0.90\text{)}.
       $$
     roles:
-      - ["`selector`", "Noisy region indicator ($92\\%$ accuracy on $Z$, zero marginal accuracy on $Y$)."]
-      - ["`expert_a`", "Specialist accurate ($90\\%$) when $Z = 0$; predicts an independent distractor when $Z = 1$."]
-      - ["`expert_b`", "Specialist accurate ($90\\%$) when $Z = 1$; predicts an independent distractor when $Z = 0$."]
+      - ["`selector`", "Noisy region indicator ($92\\%$ accuracy on $Z$, $50\\%$ accuracy on $Y$)."]
+      - ["`expert_a`", "Specialist accurate ($90\\%$) when $Z = 0$ and predicts an independent distractor when $Z = 1$."]
+      - ["`expert_b`", "Specialist accurate ($90\\%$) when $Z = 1$ and predicts an independent distractor when $Z = 0$."]
     oracle: |
-      Convex mixture weighted for each instance by the region probability $p_S$ from the selector:
+      Convert each detector score $p_j$ to $u_j=\sigma(\ell_{s_j}(p_j))$ using the [committee likelihood ratio](committee.md). This leaves interior scores unchanged and accounts for the two clipped tails. The experts observe independent fair bits in either region, so their reports give no further information about the region. The selector alone gives its posterior probability $u_S$.
 
       $$
-      q^\star(\mathbf{p}) = (1 - p_S)\, p_A + p_S\, p_B.
+      q^\star(\mathbf p)=(1-u_S)u_A+u_Su_B.
       $$
+
+      At `acc_select=0.5` the selector always reports 0.5. The optimal rule then averages the two corrected expert scores.
     oracle_kind: exact
     primary_knobs: ["acc_select", "acc_expert"]
     intervention_note: >

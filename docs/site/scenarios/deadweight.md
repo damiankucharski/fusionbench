@@ -9,11 +9,11 @@
 
 <p class="fb-lead" markdown="1">Informative classifiers diluted by noise models independent of the label and centred near 0.5.</p>
 
-Isolates the penalty of uniform pooling when a model pool contains uninformative members. Four calibrated models carry genuine signal while six noise models emit probabilities near 0.5 that are independent of the label. Unweighted averaging shrinks joint confidence toward 0.5, whereas pruning by individual rank (`Top-N`) or regularised weighting easily separates signal from noise.
+Four models carry information about the label. Six independent noise models report scores centred on 0.5. Averaging all ten tends to dilute confidence. This scenario tests whether a method can identify the four informative columns from the fitting data.
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Bernoulli}(0.5)$. The first $K_{\text{good}} = \text{n_good}$ models follow the calibrated Gaussian detector law with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). The remaining $K_{\text{bad}} = \text{n_bad}$ models emit clipped Gaussian noise scores independent of $Y$:
+Draw $Y \sim \operatorname{Bernoulli}(0.5)$. The first $K_{\text{good}} = \text{n_good}$ models follow the clipped Gaussian detector law with separation $s = \Phi^{-1}(\text{accuracy})$ (as in `committee`). The remaining $K_{\text{bad}} = \text{n_bad}$ models emit clipped Gaussian noise scores independent of $Y$:
 
 $$
 p_m = \operatorname{clip}(0.5 + 0.05\, Z_m,\; 10^{-6},\; 1 - 10^{-6}), \qquad Z_m \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1).
@@ -21,15 +21,15 @@ $$
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
-| `good0` … `good3` | Calibrated binary classifiers with independent errors ($82\%$ accuracy). |
+| `good0` … `good3` | Binary classifiers with independent errors ($82\%$ accuracy). |
 | `bad0` … `bad5` | Noise models independent of $Y$, clustered tightly around $0.5$. |
 
 **Bayes-optimal fusion rule**
 
-Because noise models carry zero log-likelihood ratio with respect to $Y$, the Bayes posterior sums log-odds over the informative subset only:
+Noise scores have the same distribution in both classes. Their likelihood ratios are one, even when a score differs from 0.5. For each informative score use the [committee log likelihood ratio](committee.md) $\ell_s(p)$, equal to the logit in the interior and a Gaussian tail log ratio at a clipping limit.
 
 $$
-q^\star(\mathbf{p}) = \sigma\!\left(\sum_{m=1}^{K_{\text{good}}} \operatorname{logit}(p_m)\right).
+q^\star(\mathbf p)=\sigma\!\left(\sum_{m=1}^{K_{\text{good}}} \ell_s(p_m)\right).
 $$
 
 ## Diagnostic Profile

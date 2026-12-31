@@ -9,11 +9,11 @@
 
 <p class="fb-lead" markdown="1">Six accurate multiclass models sharing nearly identical logit noise.</p>
 
-Tests parsimony and the principle of doing no harm in a redundant pool of strong models. Six 4-class classifiers each achieve roughly 95% accuracy but share 95% of their Gaussian logit noise (`corr=0.95`), leaving negligible headroom above a single strong model. Complex fusion rules should neither degrade calibration nor pay the inference cost of retaining all six redundant models when one or two suffice.
+The six models share 95% of the noise variance in each class logit. With the default four classes and `accuracy=0.95`, one model has 89.88% expected top-1 accuracy. The Bayes decision using all six reaches 90.59%. A method can therefore improve its probability estimates while gaining little in classification accuracy.
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$, let $\mathbf{e}_Y \in \{0, 1\}^C$ be the one-hot basis vector for class $Y$, and define the monotone signal strength scale $s = \Phi^{-1}(\min(\text{accuracy}, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$. Here `accuracy` acts as a signal strength parameter (at default $C = 4$ and `accuracy=0.95`, empirical single model accuracy is roughly 89.9%). Draw a shared noise vector $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise vectors $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ (where $I_C$ is the $C \times C$ identity matrix), combined with shared variance weight $\rho = \text{corr}$:
+Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$, let $\mathbf{e}_Y \in \{0, 1\}^C$ be the one-hot basis vector for class $Y$, and define the monotone signal strength scale $s = \Phi^{-1}(\operatorname{clip}(\text{accuracy}, 0.500001, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$. Draw a shared noise vector $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise vectors $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ (where $I_C$ is the $C \times C$ identity matrix), combined with shared variance weight $\rho = \text{corr}$:
 
 $$
 \mathbf{z}_m = s\,\mathbf{e}_Y + \sqrt{\rho}\,\boldsymbol{\eta} + \sqrt{1-\rho}\,\boldsymbol{\varepsilon}_m,
@@ -22,21 +22,23 @@ $$
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
-| `m0` … `m5` | Six strong, nearly redundant 4-class models ($95\%$ accuracy, $\rho = 0.95$ shared logit noise). |
+| `m0` … `m5` | Six strong, nearly redundant 4-class models ($89.88\%$ expected accuracy, $\rho = 0.95$ shared logit noise). |
 
 **Bayes-optimal fusion rule**
 
-The multiclass Gaussian posterior rescales the pooled centred log probabilities to discount the shared noise variance:
+Averaging $K$ logits reduces their noise variance to $v=\rho+(1-\rho)/K$. The expected top-1 accuracy follows the [independent committee calculation](multiclass_committee.md) with effective separation $s/\sqrt{v}$. The class posterior accounts for this variance and for the scale of the individual reports.
 
 $$
-q^\star_c(\mathbf{p}) \propto \exp\!\left(\frac{s}{1 + (K-1)\rho} \sum_{m=1}^{K} \log p_{m,c}\right).
+q^\star_c(\mathbf p)\propto\exp\!\left(\frac{s}{1+(K-1)\rho}\sum_{m=1}^{K}\log p_{m,c}\right).
 $$
+
+At $\rho=1$ all reports coincide. The posterior reduces to $q^\star_c\propto p_{1,c}^{s}$, so even one model can benefit from recalibration.
 
 ## Diagnostic Profile
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/saturated.png" alt="Saturated Pool diagnostic figure">
-  <figcaption markdown="1">**Left:** Every off-diagonal cell sits near 0.95, showing that all six base models share nearly identical residuals within each class. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `corr` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** The six models have highly correlated probability residuals after centring scores within each true class. The parameter 0.95 describes correlation in logit space. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `corr` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
 | Method | Models used | Test Brier ↓ | Excess over Oracle |

@@ -7,13 +7,13 @@
   <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
 </div>
 
-<p class="fb-lead" markdown="1">Non-monotone interaction $Y = C_1 \oplus C_2$ where every base model has zero marginal correlation with $Y$.</p>
+<p class="fb-lead" markdown="1">Every detector on its own is independent of the label $Y=C_1\oplus C_2$.</p>
 
-An explicit boundary case that defeats *both* linear stacking and monotone ensemble operators (`mean`, `min`, `max`, weighted averages). Because the two latent bits are balanced and independent, every individual detector has 50% marginal accuracy on the target label: individual ranking (`Top-N`) is blind, and any monotone fusion function collapses near the 0.5 prior. Only non-monotone interaction models can solve it.
+Each detector helps estimate one bit, yet its accuracy on the label is 50% in expectation. Raising the probability of one bit increases the chance of a positive label if the other bit is probably zero, and decreases it if the other bit is probably one. A fixed monotone rule cannot represent both effects.
 
 ## Generative Model & Bayes Oracle
 
-Draw independent bits $C_1, C_2 \sim \operatorname{Bernoulli}(0.5)$ and set $Y = C_1 \oplus C_2$ (exclusive OR). Each bit $j \in \{1, 2\}$ is observed by `rep` $= 2$ independent calibrated detectors $p_{j,i}$ (accuracy $0.92$ by default; $C_2$ can be weakened independently via `second_accuracy`).
+Draw independent bits $C_1, C_2 \sim \operatorname{Bernoulli}(0.5)$ and set $Y = C_1 \oplus C_2$ (exclusive OR). Each bit $j \in \{1, 2\}$ is observed by `rep` $= 2$ independent clipped Gaussian detectors $p_{j,i}$ with accuracy $0.92$ by default. Change `second_accuracy` to weaken the detectors of $C_2$ independently.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
@@ -22,17 +22,19 @@ Draw independent bits $C_1, C_2 \sim \operatorname{Bernoulli}(0.5)$ and set $Y =
 
 **Bayes-optimal fusion rule**
 
-Aggregate each bit's replicate detectors via $\hat{p}_j = \sigma\!\bigl(\sum_{i=1}^{\text{rep}} \operatorname{logit}(p_{j,i})\bigr)$. The exact XOR posterior is non-monotone in both arguments:
+For each bit $j$, sum the [committee log likelihood ratios](committee.md) of its detectors. Each contribution $\ell_{s_j}$ equals the logit inside the clipping interval and uses the Gaussian tail probability at either endpoint. With independent fair bits, $\hat p_j=\sigma(\sum_i\ell_{s_j}(p_{j,i}))$.
+
+The two bits must disagree. Under this prior,
 
 $$
-q^\star(\mathbf{p}) = \hat{p}_1(1 - \hat{p}_2) + (1 - \hat{p}_1)\hat{p}_2.
+q^\star(\mathbf p)=\hat p_1(1-\hat p_2)+(1-\hat p_1)\hat p_2.
 $$
 
 ## Diagnostic Profile
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/parity.png" alt="Parity / XOR diagnostic figure">
-  <figcaption markdown="1">**Left:** The XOR saddle surface flips polarity along both axes, defeating every linear and monotone fusion operator. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `second_accuracy` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** Increasing the first bit’s probability raises the XOR posterior when the second probability is below 0.5 and lowers it above 0.5. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `second_accuracy` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
 | Method | Models used | Test Brier ↓ | Excess over Oracle |

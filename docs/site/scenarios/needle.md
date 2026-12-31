@@ -9,23 +9,23 @@
 
 <p class="fb-lead" markdown="1">Three informative classifiers buried inside 97 noise distractors.</p>
 
-Stresses pool selection in wide candidate sets and exposes selection overfitting. Only 3 of 100 base models observe the label; the remaining 97 emit random noise. On small fitting sets, unregularised or dense combiners fit spurious weights to dozens of noise columns, inflating variance and inference cost, whereas parsimonious selectors must recover the sparse three-model support without overfitting.
+Only three of the 100 columns carry information about the label. With a small fitting sample, one of the 97 noise models may look predictive by chance. Compare which columns a method selects across seeds and whether those selections help on the test split.
 
 ## Generative Model & Bayes Oracle
 
-Identical generative law to `deadweight`, scaled to a wide pool with $K_{\text{good}} = 3$ calibrated detectors ($\text{accuracy} = 0.80$) and $K_{\text{bad}} = 97$ noise models independent of $Y$, where $p_m = \operatorname{clip}(0.5 + 0.05\, Z_m, 10^{-6}, 1 - 10^{-6})$ with $Z_m \sim \mathcal{N}(0, 1)$.
+Identical generative law to `deadweight`, scaled to a wide pool with $K_{\text{good}} = 3$ clipped Gaussian detectors ($\text{accuracy} = 0.80$) and $K_{\text{bad}} = 97$ noise models independent of $Y$, where $p_m = \operatorname{clip}(0.5 + 0.05\, Z_m, 10^{-6}, 1 - 10^{-6})$ with $Z_m \sim \mathcal{N}(0, 1)$.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
-| `good0` … `good2` | Three conditionally independent calibrated models ($80\%$ accuracy). |
+| `good0` … `good2` | Three conditionally independent models ($80\%$ accuracy). |
 | `bad0` … `bad96` | Ninety-seven noise distractors independent of $Y$. |
 
 **Bayes-optimal fusion rule**
 
-Sum of log-odds restricted to the three informative models:
+Only the informative columns contribute evidence. For each one use the [committee log likelihood ratio](committee.md) $\ell_s(p)$, equal to the logit in the interior and a Gaussian tail log ratio at a clipping limit.
 
 $$
-q^\star(\mathbf{p}) = \sigma\!\left(\sum_{m=1}^{3} \operatorname{logit}(p_m)\right).
+q^\star(\mathbf p)=\sigma\!\left(\sum_{m=1}^{K_{\text{good}}} \ell_s(p_m)\right).
 $$
 
 ## Diagnostic Profile
