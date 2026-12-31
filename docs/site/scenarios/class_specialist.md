@@ -76,7 +76,7 @@ for label, ds in [("Default", default_bank), ("Uninformative specialists (specia
 | --- | --- | --- | --- |
 | `specialist_strength` | `3.2` | **Primary** | Nonnegative Gaussian logit signal added by each specialist on its dedicated class when that class occurs (0.0 yields uninformative specialists). |
 | `generalist_strength` | `1.6` | **Primary** | Nonnegative Gaussian logit separation added to the true class by each generalist model. |
-| `n_classes` | `6` | **Primary** | Number of target classes (integer ≥ 2; ≥ 3 for the multiclass confusion panels). |
+| `n_classes` | `6` | **Primary** | Number of target classes (integer ≥ 3). |
 | `k_generalists` | `2` | Secondary | Number of moderate multiclass generalist models active across all classes (integer ≥ 1). |
 
 ??? note "API reference & reproducibility details"

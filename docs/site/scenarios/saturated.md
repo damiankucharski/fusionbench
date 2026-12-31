@@ -75,7 +75,7 @@ for label, ds in [("Default", default_bank), ("Low shared noise (corr=0.2)", var
 | --- | --- | --- | --- |
 | `corr` | `0.95` | **Primary** | Correlation of Gaussian logit noise within each class. Setting 0.0 removes shared noise. |
 | `k` | `6` | **Primary** | Number of base models in the pool (positive integer). |
-| `n_classes` | `4` | Secondary | Number of target classes (integer ≥ 2; ≥ 3 for the multiclass confusion panels). |
+| `n_classes` | `4` | Secondary | Number of target classes (integer ≥ 2). |
 | `accuracy` | `0.95` | Secondary | Controls true-class logit separation; higher values increase individual model accuracy. |
 
 ??? note "API reference & reproducibility details"

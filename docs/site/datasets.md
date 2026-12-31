@@ -10,7 +10,7 @@ Every dataset in FusionBench is represented by a `Dataset` object pairing a **fi
 | `fit_oracle`, `test_oracle` | `(N, C)` float array or `None` | Conditional class probabilities given each row of predictions under the split's distribution. Grouped scenarios compute these numerically. Use only for evaluation. |
 | `meta` | `dict` | Scenario parameters, seeds, primary metric, and optional diagnostic group masks (e.g., `scene_id`, `region`, `environment`). |
 
-Check each split's reference separately. A value of `None` means the reference is unavailable for that split. The two configurable multiclass panels supply labels alone for evaluation. In a grouped scenario, extreme settings can also prevent a reliable numerical calculation. See [What the oracle knows](methodology.md#what-the-oracle-knows).
+Check each split's reference separately. A value of `None` means the reference is unavailable for that split. All 38 built-in generators supply both references at their defaults. Extreme settings in a grouped scenario can prevent a reliable numerical calculation. See [What the oracle knows](methodology.md#what-the-oracle-knows).
 
 ## Generating Deterministic Splits
 

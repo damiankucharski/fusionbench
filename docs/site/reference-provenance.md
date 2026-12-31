@@ -23,6 +23,12 @@ channels separately. The [methodology](methodology.md#what-counts-as-an-observat
 explains why the correction can be larger on fresh draws. Record the
 archive digest when comparing development snapshots.
 
+## Optional generators
+
+Both optional panels now provide conditional probabilities. To reproduce the earlier Gaussian panels with finite votes, use [revision e08188a](https://github.com/damiankucharski/fusionbench/tree/e08188a6f227d05f4553b85cb53f227d9f612268). The current voting panel uses shared Gaussian noise and private Dirichlet draws. The configurable confusion panel uses continuous scores and accepts `shared_error` below one. It no longer takes `votes`. The two revisions therefore describe different experiments, even at the same seed.
+
+Removing the unused vote setting from the packaged `similar_classes_38` metadata changed its checksum. Its stored predictions, labels and conditional probabilities are identical to the arrays at `e08188a`.
+
 ## Check a sample
 
 `load_reference_dataset` verifies the manifest and the requested ZIP against

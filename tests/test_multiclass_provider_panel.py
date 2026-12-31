@@ -25,7 +25,15 @@ def test_paired_voting_preserves_both_splits_and_other_providers(classes):
     continuous = generate_dataset(PANEL, **params, votes=(0, 0))
     one_voted = generate_dataset(PANEL, **params, votes=(0, 7))
     assert voted.model_ids == ["provider_0", "provider_1", "provider_2"]
-    assert voted.fit_oracle is None and voted.test_oracle is None
+    for ds in [voted, continuous, one_voted]:
+        panel = get_scenario(PANEL, **ds.meta["parameters"])
+        for split in ("fit", "test"):
+            predictions = getattr(ds, split + "_preds")
+            posterior = getattr(ds, split + "_oracle")
+            np.testing.assert_allclose(posterior.sum(axis=1), 1.0, atol=1e-14, rtol=0)
+            np.testing.assert_allclose(
+                panel.bayes_oracle(predictions[::5], {}), posterior[::5]
+            )
     for split in ("fit", "test"):
         x = getattr(voted, split + "_preds")
         soft = getattr(continuous, split + "_preds")
@@ -45,57 +53,38 @@ def test_paired_voting_preserves_both_splits_and_other_providers(classes):
             np.testing.assert_array_equal(np.rint(counts).sum(axis=1), votes)
 
 
-@pytest.mark.parametrize("classes", [3, 10])
-def test_directed_confusion_changes_only_designated_class_odds_on_hard_rows(classes):
-    params = {"n_classes": classes, "hard_fraction": 0.45}
-    x, y, meta = draw(**params, votes=(0, 0))
-    altered, other_y, other_meta = draw(**params, votes=(0, 0), confusion_bias=3.0)
-    hard = meta["hard"]
-    assert hard.any() and not hard.all()
-    np.testing.assert_array_equal(y, other_y)
-    np.testing.assert_array_equal(hard, other_meta["hard"])
-    expected = x.copy()
-    for j, temperature in enumerate((1.5, 1.0, 0.75)):
-        wrong = (y[hard] + 1 + j % (classes - 1)) % classes
-        expected[np.flatnonzero(hard), j, wrong] *= np.exp(3.0 / temperature)
-    expected /= expected.sum(axis=2, keepdims=True)
-    np.testing.assert_allclose(altered, expected, rtol=1e-13, atol=1e-15)
-    voted, _, _ = draw(**params)
-    explicit_zero, _, _ = draw(**params, confusion_bias=0.0)
-    bias, _, _ = draw(**params, confusion_bias=3.0)
-    np.testing.assert_array_equal(voted, explicit_zero)
-    np.testing.assert_array_equal(voted[~hard], bias[~hard])
+def test_bias_only_changes_difficult_rows():
+    default, y, info = draw()
+    altered, y2, info2 = draw(confusion_bias=3.0)
+    hard = info["hard"]
+    np.testing.assert_array_equal(y, y2)
+    np.testing.assert_array_equal(hard, info2["hard"])
+    np.testing.assert_array_equal(default[~hard], altered[~hard])
+    assert np.any(default[hard] != altered[hard])
 
 
-def test_difficulty_and_strength_rescale_correct_class_odds():
-    params = {"hard_fraction": 0.4, "hard_scale": 0.55, "votes": (0, 0)}
-    low, y, info = draw(**params, separation=2.5)
-    high, y_high, info_high = draw(**params, separation=6.0)
-    np.testing.assert_array_equal(y, y_high)
-    np.testing.assert_array_equal(info["hard"], info_high["hard"])
-    expected = low.copy()
-    for j, (strength, temperature) in enumerate(
-        zip((1.0, 0.9, 0.8), (1.5, 1.0, 0.75), strict=True)
-    ):
-        expected[np.arange(len(y)), j, y] *= np.exp(
-            (6.0 - 2.5) * strength * np.where(info["hard"], 0.55, 1.0) / temperature
-        )
-    expected /= expected.sum(axis=2, keepdims=True)
-    np.testing.assert_allclose(high, expected, rtol=1e-13, atol=1e-15)
+@pytest.mark.parametrize("votes", [(0, 0), (0, 7), (31, 7)])
+def test_private_reports_at_zero_concentration_are_uninformative(votes):
+    s = get_scenario(PANEL, votes=votes, concentration=0)
+    data = s.build(23, seed=7)
+    permuted = data.test_preds.copy()
+    permuted[:, 1:] = permuted[::-1, 1:].copy()
+    np.testing.assert_allclose(
+        s.bayes_oracle(permuted, {}), data.test_oracle, atol=1e-14
+    )
 
 
-def test_shared_error_extremes_and_anonymous_provider_ids():
-    params = {
-        "temperatures": (1.0, 1.0, 1.0),
-        "strengths": (1.0, 1.0, 1.0),
-        "votes": (0, 0),
-    }
-    shared, y, _ = draw(**params, shared_error=1.0)
-    private, yp, _ = draw(**params, shared_error=0.0)
-    np.testing.assert_array_equal(y, yp)
-    for j in (1, 2):
-        np.testing.assert_array_equal(shared[:, 0], shared[:, j])
-        assert not np.array_equal(private[:, 0], private[:, j])
+def test_wrong_grid_is_rejected_and_large_concentration_approaches_direct_votes():
+    params = {"n_classes": 3, "votes": (1, 2), "separation": 2.5}
+    limit = get_scenario(PANEL, concentration=None, **params)
+    finite = get_scenario(PANEL, concentration=1e16, **params)
+    p = np.array([[[0.55, 0.30, 0.15], [1, 0, 0], [0, 0.5, 0.5]]])
+    np.testing.assert_allclose(
+        finite.bayes_oracle(p, {}), limit.bayes_oracle(p, {}), atol=1e-13, rtol=0
+    )
+    p[:, 2] = [0, 0.6, 0.4]
+    with pytest.raises(ValueError, match="frequencies"):
+        finite.bayes_oracle(p, {})
 
 
 def test_registry_cli_and_reference_inventories(tmp_path):
@@ -103,9 +92,7 @@ def test_registry_cli_and_reference_inventories(tmp_path):
     source = files("fusionbench").joinpath("data", "reference-v8", "manifest.json")
     archived = json.loads(source.read_bytes())["banks"]
     assert len(archived) == 36 and set(archived) == set(STANDARD_SCENARIOS)
-    assert tuple(load_preset("standard-v8")["scenarios"]) == tuple(
-        STANDARD_SCENARIOS
-    )
+    assert tuple(load_preset("standard-v8")["scenarios"]) == tuple(STANDARD_SCENARIOS)
     main(
         [
             "generate",
@@ -128,7 +115,7 @@ def test_registry_cli_and_reference_inventories(tmp_path):
     (path,) = tmp_path.iterdir()
     ds = load_dataset(path)
     assert ds.meta["scenario_id"] == PANEL and ds.meta["parameters"]["votes"] == [0, 7]
-    assert ds.test_preds.shape == (16, 3, 3) and ds.test_oracle is None
+    assert ds.test_preds.shape == (16, 3, 3) and ds.test_oracle.shape == (16, 3)
 
 
 @pytest.mark.parametrize(
@@ -140,7 +127,12 @@ def test_registry_cli_and_reference_inventories(tmp_path):
         {"separation": True},
         {"hard_fraction": 1.1},
         {"hard_scale": -0.1},
-        {"shared_error": np.nan},
+        {"shared_error": 0.65},
+        {"concentration": -1},
+        {"concentration": np.inf},
+        {"concentration": None, "votes": (0, 7)},
+        {"concentration": 1e16, "votes": (0, 0)},
+        {"votes": (2**23 + 1, 1)},
         {"strengths": (1, 2)},
         {"strengths": (-1, 1, 1)},
         {"temperatures": (1.0, 0.0, 1.0)},

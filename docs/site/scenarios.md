@@ -1,6 +1,6 @@
 # Scenario Catalog & Landscape
 
-FusionBench comprises **36 standard scenarios** partitioned into **seven disjoint mechanism families**, complemented by **two configurable multiclass confusion generators**. Every standard scenario ships with both a deterministic generator (with tunable intervention parameters) and a small packaged offline reference bank for implementation checks. See [Notation & Conventions](methodology.md#notation-conventions) for the shared mathematical symbols used across scenario cards.
+FusionBench comprises **36 standard scenarios** partitioned into **seven disjoint mechanism families**, complemented by **two configurable generators for votes and class confusions**. Every standard scenario ships with both a deterministic generator (with tunable intervention parameters) and a small packaged offline reference bank for implementation checks. See [Notation & Conventions](methodology.md#notation-conventions) for the shared mathematical symbols used across scenario cards.
 
 ## Benchmark Landscape at a Glance
 
@@ -11,7 +11,7 @@ The figure compares five baselines with the **Bayes oracle** on the default sett
   <figcaption markdown="1">Test Brier loss summed across classes (lower is better), with 1,024 fitting and 1,024 test examples per scenario at seed 1729. A gap on one draw can suggest a comparison to repeat across seeds. The gap alone cannot identify its cause.</figcaption>
 </figure>
 
-The **Oracle** column describes the default settings. **Exact** means a formula or a finite sum. **Split exact** uses the law of each split separately, so the test reference can account for a shift unknown during fitting. **Numerical** means that the calculation includes one-dimensional integration. **Labels** indicates that the generator supplies no conditional reference. See [What the oracle knows](methodology.md#what-the-oracle-knows) for details.
+The **Oracle** column describes the default settings. **Exact** means a formula or a finite sum. **Split exact** uses the law of each split separately, so the test reference can account for a shift unknown during fitting. **Numerical** means that the calculation includes one-dimensional integration. See [What the oracle knows](methodology.md#what-the-oracle-knows) for details.
 
 ---
 
@@ -104,9 +104,11 @@ Tests effective sample size, clustered residuals, and scene specialisation when 
 
 ## Additional Configurable Generators
 
-Registered in the scenario API for targeted multiclass studies (not included in the fixed 36-scenario aggregate suite):
+Both generators model three classifiers. Compare interventions within each generator at a fixed seed.
+The [sampling laws](reference-provenance.md#optional-generators) differ between the two panels.
+Each has a pointwise Bayes oracle and is available by ID. The 36-scenario aggregate excludes both.
 
-| Scenario | ID | Pool | Oracle | Core mechanism & primary intervention |
+| Scenario | ID | Pool | Oracle | What changes |
 | --- | --- | --- | --- | --- |
-| [Multiclass Panel & Voting](scenarios/multiclass_provider_panel.md) | `multiclass_provider_panel` | 3 × 10-class | Labels | Mixes continuous softmax outputs with 31-vote and 7-vote quantised models (`votes`, `shared_error`). |
-| [Shared Confusion Panel](scenarios/shared_confusion_panel.md) | `shared_confusion_panel` | 3 × $C$-class | Labels | Arbitrary shared and private wrong class swap matrices (`shared_matrix`, `deviation_mix`). |
+| [Multiclass Panel & Voting](scenarios/multiclass_provider_panel.md) | `multiclass_provider_panel` | 3 × $C$-class | Exact | Compare continuous probabilities with frequencies from a finite number of votes. |
+| [Shared Confusion Panel](scenarios/shared_confusion_panel.md) | `shared_confusion_panel` | 3 × $C$-class | Exact | Choose which classes get confused while preserving each model's Brier loss per row. |

@@ -5,7 +5,7 @@ parameters:
   name: Optional custom identifier for the generated dataset.
   accuracy: Target classification accuracy of each base detector on the binary condition it observes.
   k: Number of base models in the pool (positive integer).
-  n_classes: Number of target classes (integer ≥ 2; ≥ 3 for the multiclass confusion panels).
+  n_classes: Number of target classes (integer ≥ 3).
   corr: Correlation of Gaussian logit noise within each class. Setting 0.0 removes shared noise.
   correlation: Pairwise noise correlation within each class among the six stable models.
   n_good: Number of informative base models observing the target label.
@@ -73,10 +73,11 @@ parameters:
   provider_signal_slope: Positive scaling factor on the latent signal entering ordinary base model logits.
   separation: Base logit separation added to the true class before applying difficulty and model strength multipliers.
   hard_scale: Multiplier in [0, 1] attenuating class separation on difficult instances.
-  shared_error: Fraction in [0, 1] of Gaussian logit noise shared across all three base models for each class.
+  shared_error: Pairwise logit noise correlation in [0, 1). Perfect correlation would make the density singular.
   strengths: Three nonnegative signal strength multipliers, one for each base model.
   temperatures: Three positive softmax temperature divisors, one for each base model.
-  votes: Two nonnegative integers specifying finite multinomial vote counts for models 1 and 2 (`0` keeps continuous probabilities).
+  votes: Vote counts for models 1 and 2 (integers from 0 to $2^{23}$). A zero requests the continuous probability vector.
+  concentration: Nonnegative weight of the model scores in the Dirichlet parameters. For continuous channels use at most 100,000. With two positive vote counts, `None` skips the private draw.
   confusion_bias: Nonnegative logit boost added to a wrong class specific to each model on difficult instances.
   shared_matrix: Nonnegative $C \times C$ matrix (zero diagonal) specifying shared preferred wrong class destinations.
   provider_matrices: Three $C \times C$ matrices specifying wrong class destinations private to each model (`None` reuses `shared_matrix`).
@@ -609,8 +610,8 @@ scenarios:
       $z_{jc}=T_j(\log p_{jc}-\frac{1}{10}\sum_k \log p_{jk})$. It evaluates their **joint** Gaussian
       density on the centred subspace, accounting for shared noise. It sums over possible swaps and
       both difficulty levels, then normalises the ten label likelihoods under the uniform prior.
-      This calculation is exact for continuous reports. The more general
-      [Shared Confusion Panel](shared_confusion_panel.md) also supports discrete votes.
+      To set your own pairs or redirect only a fraction of reports, use the
+      [Shared Confusion Panel](shared_confusion_panel.md). It uses the same likelihood calculation.
     oracle_kind: exact
     primary_knobs: ["deviation_mix"]
     intervention_note: >
@@ -1423,59 +1424,103 @@ scenarios:
   # =========================================================================
   multiclass_provider_panel:
     title: Multiclass Panel & Voting
-    subtitle: Three heterogeneous multiclass models mixing continuous probabilities with quantised vote counts.
-    challenge: >
-      Simulates realistic multiclass ensembles combining diverse model families (such as a calibrated neural network
-      or logistic model alongside tree ensembles reporting discrete vote fractions like $k/31$ or $k/7$). Models
-      differ simultaneously in strength, softmax temperature, shared error, difficulty attenuation, and reporting
-      resolution, enabling controlled study of quantisation and temperature mismatch.
+    subtitle: What does a zero mean when a classifier reports seven votes for ten classes?
+    challenge: |
+      At least three classes must get zero votes, even if the classifier assigns positive probability
+      to every class. A combiner that multiplies probabilities can then rule out the correct answer.
+      Compare the same predictions before and after voting to measure how much information was lost
+      and how sensitive the fusion rule is to zeros.
     model: |
-      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ ($C = 10$) and difficulty indicator $H \sim \operatorname{Bernoulli}(\text{hard_fraction})$ (`hard_fraction` $= 0.15$). Each model $j \in \{0, 1, 2\}$ receives shared and private unit-variance Gaussian logits $\mathbf{z}_j$ for each class with pairwise correlation `shared_error` $= 0.65$, a true class boost $\text{separation} \cdot s_j \cdot (\text{hard_scale} \text{ if } H = 1)$ using strength $s_j$ from `strengths`, optional `confusion_bias` on hard instances, and temperature scaling $\mathbf{p}_j = \operatorname{softmax}(\mathbf{z}_j / T_j)$ using $T_j$ from `temperatures`. Models 1 and 2 then draw multinomial vote frequencies of size `votes` $= (31, 7)$.
+      Draw a uniform label $y$ and a difficulty flag $h$ with probability `hard_fraction` of being hard.
+      Each classifier starts with the **same** vector of independent standard normal scores, one per class.
+      On the correct class, model $j$ adds `separation` times its strength, scaled by `hard_scale` on
+      hard rows. On those rows it also adds `confusion_bias` to class
+      $(y+1+(j\bmod(C-1)))\bmod C$. Denote these additions by $m_j(y,h)$.
+      Divide the scores by the model's temperature and apply softmax to obtain $p_j$.
+
+      Model 0 reports $p_0$. Models 1 and 2 each draw a private vector
+      $r_j\sim\mathrm{Dirichlet}(\frac12\mathbf{1}+\kappa p_j)$, where $\kappa$ is `concentration`.
+      The half unit in each class keeps all shape parameters positive and pulls the mean toward uniform.
+      A model with $v_j>0$ votes reports the frequencies of $v_j$ independent draws from $r_j$.
+      With $v_j=0$ it reports $r_j$ itself. With `concentration=None` both models vote directly from $p_j$.
     roles:
-      - ["`provider_0`", "Strongest continuous model (strength $1.0$, temperature $1.5$, unquantised probabilities)."]
-      - ["`provider_1`", "Intermediate discrete model (strength $0.9$, temperature $1.0$, $31$ votes)."]
-      - ["`provider_2`", "Coarser sharp-temperature model (strength $0.8$, temperature $0.75$, $7$ votes)."]
+      - ["`provider_0`", "Continuous probabilities. This model anchors the shared scores."]
+      - ["`provider_1`", "31 votes by default. Possible reports include 0, 1/31 and 2/31."]
+      - ["`provider_2`", "7 votes by default. A single vote changes a reported probability by 1/7."]
     oracle: |
-      No analytic posterior is exposed in `Dataset` due to the joint interaction of latent difficulty, shared
-      Gaussian noise, and multinomial vote sampling. Compare methods on held-out test labels.
-    oracle_kind: none
-    primary_knobs: ["votes", "shared_error", "confusion_bias"]
-    intervention_note: >
-      Toggle `votes=(0, 0)` vs. `votes=(31, 7)` at the same seed: latent examples stay paired, isolating the
-      exact effect of finite vote quantisation (including exact zero probabilities) on log space vs. probability
-      space fusion methods.
+      For each candidate $(y,h)$, the first report determines the shared noise up to an additive constant.
+      Write $P$ for subtraction of the class mean. The centered noise is
+      $u=P(T_0\log p_0-m_0(y,h))$. Its likelihood is proportional to $\exp(-\|u\|^2/2)$.
+      Reconstruct $p_j=\mathrm{softmax}((u+m_j(y,h))/T_j)$ for the other models.
+
+      Multiply the first likelihood by the two report likelihoods. For a continuous vector use the
+      Dirichlet density. For counts $n$ and $\alpha=\frac12\mathbf{1}+\kappa p_j$, the
+      Dirichlet–multinomial likelihood is proportional to
+      $\prod_c\Gamma(\alpha_c+n_c)/\Gamma(\alpha_c)$. A zero count contributes a factor of one.
+      Direct voting uses the multinomial likelihood instead. Average over difficulty using its prior
+      and normalize across labels. The oracle sees neither the private draws behind the votes nor
+      the difficulty flag.
+    oracle_kind: exact
+    primary_knobs: ["votes", "concentration", "separation"]
+    intervention_note: |
+      Hold the seed fixed and change only `votes`. The two datasets below share the private vectors.
+      A particular fusion method can improve after voting even though sampling votes cannot improve
+      the population Bayes risk. If the log pool changes rank, repeat with an explicit smoothing
+      rule and report how you treated zeros.
+
+      For a negative control set `strengths=(1, 1, 1)` and `confusion_bias=0`. Conditional on the
+      first report, neither voter then supplies extra information about the class.
     try_parameters: {"votes": [0, 0]}
-    try_label: "Continuous probabilities (votes=(0, 0))"
+    try_label: "Continuous reports"
     sweep:
-      param: shared_error
-      values: [0.0, 0.25, 0.5, 0.75, 0.95]
-      xlabel: "Shared logit error across models (shared_error)"
+      param: separation
+      values: [1.5, 3.0, 4.5, 6.0]
+      xlabel: "Signal added to the true class (separation)"
 
   shared_confusion_panel:
     title: Shared Confusion Panel
-    subtitle: Control which wrong class each model favours on examples of a given class.
-    challenge: >
-      Extends `multiclass_provider_panel` with exact, controllable matrices for redirecting incorrect predictions.
-      By swapping the largest wrong class probability of each model into a specified destination class without
-      altering its true class probability or sorted score distribution, this generator isolates how much value
-      a multiclass combiner extracts from *which* wrong class each base model prefers.
+    subtitle: Change which classes the models confuse while holding each model's Brier loss fixed.
+    challenge: |
+      Suppose that when the label is 0, two classifiers both give their largest incorrect score to
+      class 1. A third tends to favour class 2. A method that knows these tendencies might recover
+      class 0 from their disagreement. Here you specify the preferred destinations and how often
+      each classifier follows them. The standard [3 ↔ 8 scenario](similar_classes_38.md) fixes
+      one such pattern. This generator accepts any number of classes from three upwards.
     model: |
-      Start with [Multiclass Panel & Voting](multiclass_provider_panel.md). With probability `strength`,
-      each model $j$ selects its own `provider_matrices[j]` with probability `deviation_mix` and
-      `shared_matrix` otherwise. It samples a destination from the weights in row $Y$ and swaps
-      that score with its largest wrong-class score, breaking ties at random. Zero rows leave the
-      scores unchanged. By default `strength=0.0`, so no swaps occur.
+      Draw a uniform class $y$ and an independent hard-example flag $h$. For each class draw
+      three Gaussian scores of unit variance with pairwise correlation `shared_error`.
+      Add `separation` times each model's strength to its score for $y$, multiplying that boost
+      by `hard_scale` on hard examples. On those examples model $j$ can also boost class
+      $(y+1+(j\bmod(C-1)))\bmod C$ by `confusion_bias`. Divide by the model's temperature and
+      apply softmax. These are continuous probabilities.
+
+      With probability `strength` each model independently chooses a destination. It uses its own
+      matrix with probability `deviation_mix` and the shared matrix otherwise. A nonempty row $y$
+      gives the relative weights of the wrong classes. Swap the selected score with the largest
+      incorrect score. An empty row leaves the report unchanged. This permutation preserves the
+      true-class probability and the sum of squared probabilities, hence also the Brier loss.
+      The extra boost from `confusion_bias` occurs **before** the swap and can change that loss.
     roles:
-      - ["`provider_0` … `provider_2`", "Three heterogeneous $C$-class base models subject to configurable shared or private wrong class swaps."]
+      - ["`provider_0` … `provider_2`", "Three continuous classifiers with strengths, temperatures and optional destination preferences of their own."]
     oracle: |
-      Evaluate on held-out labels. This generator supports arbitrary destination weights and finite vote
-      counts, and supplies no general posterior. For a fixed continuous case with an exact oracle, see
-      [Similar Classes 3 ↔ 8](similar_classes_38.md).
-    oracle_kind: none
+      Consider a candidate label $y$. For model $j$ let $d$ be the observed largest wrong class.
+      A swap could have moved that score from any of the $C-1$ wrong classes $k$.
+      Let $a_j$ be the probability of taking no action, including empty rows, and let $b_j(d)$
+      be the unconditional probability of targeting $d$. Undo the swap between $k$ and $d$ and
+      weight that possibility by $b_j(d)+a_j\mathbf{1}[k=d]$.
+
+      For each triple of possible origins, multiply the three weights by the joint Gaussian
+      density of the reconstructed, centered temperature-scaled log probabilities.
+      The change of variables contributes the same factor for every permutation. Sum over
+      triples and both difficulties with their prior probabilities, then normalize across labels.
+      Ties have probability zero under this continuous law. Dense matrices can require up to
+      $(C-1)^3$ triples per candidate label and observation.
+    oracle_kind: exact
     primary_knobs: ["shared_matrix", "strength", "deviation_mix"]
-    intervention_note: >
-      Compare `strength=0.0` with `strength=1.0` at the same seed and class count with a populated
-      `shared_matrix`. To vary `deviation_mix`, supply different `provider_matrices` too. When omitted,
-      all three models reuse the shared matrix and the setting has no effect.
+    intervention_note: |
+      The default has no swaps. The example uses three classes in both runs. It directs
+      $0\to1$ and $1\to0$ and leaves reports for class 2 alone. To vary `deviation_mix`, supply
+      different `provider_matrices`. Otherwise the models reuse the shared preferences.
+    control_parameters: {"n_classes": 3}
     try_parameters: {"n_classes": 3, "strength": 1.0, "shared_matrix": [[0, 1, 0], [1, 0, 0], [0, 0, 0]]}
     try_label: "Three-class symmetric 0 ↔ 1 confusion"

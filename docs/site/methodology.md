@@ -36,7 +36,9 @@ Consider [Grouped Rare Event](scenarios/grouped_rare_event.md). A hidden signal 
 
 The three grouped scenarios use Gaussian conditioning and Gauss–Hermite quadrature. Where integration is needed, the implementation doubles the number of nodes from 16 up to 256, checking whether successive probability estimates agree to $10^{-12}$ in absolute terms. This checks convergence without providing a rigorous bound on the error. A split can have no oracle if probabilities saturate at zero or one, the calculation becomes numerically unstable or the check fails.
 
-In [Similar Classes 3 ↔ 8](scenarios/similar_classes_38.md), the hidden choices are discrete. The oracle can sum over difficulty and the possible swaps of continuous class scores. The general [Shared Confusion Panel](scenarios/shared_confusion_panel.md) can also produce vote counts and arbitrary destination weights. It supplies no oracle.
+The [Shared Confusion Panel](scenarios/shared_confusion_panel.md) and its [3 ↔ 8 preset](scenarios/similar_classes_38.md) sum over the possible original orders of the continuous scores. When a model can leave its scores untouched, the likelihood includes that possibility as well as a swap whose source and destination coincide.
+
+In the [voting panel](scenarios/multiclass_provider_panel.md), the first model reports continuous probabilities. Each of the other models can report its probability vector or sample votes from it. Given the count report, the oracle integrates out the vector using a Dirichlet–multinomial likelihood. Reading the vector from the simulator would give the oracle information unavailable to the fusion method.
 
 ### What counts as an observation?
 

@@ -74,7 +74,7 @@ for label, ds in [("Default", default_bank), ("Two models (k=2)", variant_bank)]
 | Parameter | Default | Role | Effect |
 | --- | --- | --- | --- |
 | `k` | `8` | **Primary** | Number of base models in the pool (positive integer). |
-| `n_classes` | `5` | **Primary** | Number of target classes (integer ≥ 2; ≥ 3 for the multiclass confusion panels). |
+| `n_classes` | `5` | **Primary** | Number of target classes (integer ≥ 2). |
 | `accuracy` | `0.6` | **Primary** | Controls true-class logit separation; higher values increase individual model accuracy. |
 
 ??? note "API reference & reproducibility details"

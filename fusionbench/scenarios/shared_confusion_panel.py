@@ -6,11 +6,8 @@ import json
 import numpy as np
 from scipy.special import logsumexp, softmax
 
+from fusionbench.scenarios._panel import ThreeProviderPanel, centered_logits, finite
 from fusionbench.scenarios.base import Scenario
-from fusionbench.scenarios.multiclass_provider_panel import (
-    MulticlassProviderPanel,
-    _finite,
-)
 
 
 def _destination_cdf(weights, shape, name):
@@ -31,7 +28,7 @@ def _destination_cdf(weights, shape, name):
     return np.divide(cdf, total, out=np.zeros_like(cdf), where=total > 0)
 
 
-class SharedConfusionPanel(MulticlassProviderPanel):
+class SharedConfusionPanel(ThreeProviderPanel):
     """Direct the largest wrong probability toward a sampled preferred class.
 
     shared_matrix[y, c] and provider_matrices[j, y, c] are destination weights.
@@ -41,9 +38,15 @@ class SharedConfusionPanel(MulticlassProviderPanel):
     provider_matrices reuses shared_matrix for all three providers.
     """
 
+    oracle_description = (
+        "Pointwise posterior integrating difficulty, swap destinations and "
+        "possible original orderings of the continuous class scores."
+    )
+
     def __init__(
         self,
         *,
+        shared_error=0.65,
         shared_matrix=None,
         provider_matrices=None,
         strength=0.0,
@@ -51,9 +54,12 @@ class SharedConfusionPanel(MulticlassProviderPanel):
         name=None,
         **panel_parameters,
     ):
+        self.shared_error = finite(shared_error, "shared_error", high=1)
+        if self.shared_error == 1:
+            raise ValueError("shared_error must be below 1 for a nonsingular panel")
         super().__init__(name=name, **panel_parameters)
-        self.strength = _finite(strength, "strength", high=1)
-        self.deviation_mix = _finite(deviation_mix, "deviation_mix", high=1)
+        self.strength = finite(strength, "strength", high=1)
+        self.deviation_mix = finite(deviation_mix, "deviation_mix", high=1)
         classes = self.n_classes
         self._shared_cdf = _destination_cdf(
             shared_matrix, (classes, classes), "shared_matrix"
@@ -67,6 +73,7 @@ class SharedConfusionPanel(MulticlassProviderPanel):
                 provider_matrices, (3, classes, classes), "provider_matrices"
             )
         self.knobs.update(
+            shared_error=self.shared_error,
             shared_matrix=None
             if shared_matrix is None
             else np.asarray(shared_matrix).tolist(),
@@ -83,11 +90,14 @@ class SharedConfusionPanel(MulticlassProviderPanel):
                 f"shared_confusion_panel_{hashlib.sha256(config).hexdigest()[:16]}"
             )
 
-    def _sample_with_seeds(self, n, latent_seed, vote_seeds):
-        x, y, latent = super()._sample_with_seeds(n, latent_seed, vote_seeds)
+    def sample(self, n, rng):
+        # Both panels reserve three streams per split. This keeps the shared
+        # Gaussian draws paired with the voting panel for the same seed.
+        latent_seed = rng.integers(2**63, size=3, dtype=np.uint64)[0]
+        x, y, latent = self._draw_scores(n, latent_seed, self.shared_error)
         if self.strength == 0:
             return x, y, latent
-        # Independent of the latent/difficulty and finite-vote generators.
+        # Independent of the latent scores and difficulty draws.
         # Draw all gates, destinations and tie choices before selecting a subset.
         rng = np.random.default_rng([int(latent_seed), 0x534350])
         gate, private, destination, tie = rng.random((n, 3, 4)).transpose(2, 0, 1)
@@ -120,6 +130,107 @@ class SharedConfusionPanel(MulticlassProviderPanel):
                     )
         return x, y, latent
 
+    def _transition(self, label):
+        """For each provider, return P(no action) and P(redirect to each class)."""
+        mix = self.deviation_mix
+        shared = self._shared_cdf[label]
+        private = self._provider_cdfs[:, label]
+        # Empty rows encode no action even when the gate fires.
+        stay = (1 - self.strength) + self.strength * (
+            (1 - mix) * (1 - shared[-1]) + mix * (1 - private[:, -1])
+        )
+        redirect = self.strength * (
+            (1 - mix) * np.diff(shared, prepend=0)
+            + mix * np.diff(private, prepend=0, axis=-1)
+        )
+        return stay, redirect
+
+    def _label_density(self, z, label):
+        stay, redirect = self._transition(label)
+        regimes = list(self._regimes(label))
+        result = np.full(len(z), -np.inf)
+        if not redirect.any():
+            for prior, mean in regimes:
+                logp = _log_density(
+                    z[:, :, None, :] - mean[:, None, :], self.shared_error
+                )
+                result = np.logaddexp(result, prior + logp[:, 0, 0, 0])
+            return result
+
+        wrong = np.delete(np.arange(self.n_classes), label)
+        dest = wrong[z[:, :, wrong].argmax(axis=2)]
+        mass = redirect[np.arange(3), dest]
+        # A forced redirection to any other destination rules this label out.
+        possible = np.flatnonzero(((mass > 0) | (stay > 0)).all(axis=1))
+        # One axis per provider's original maximum. Bound the number of
+        # triples in each block, including for large custom class counts.
+        block = max(1, 262144 // len(wrong) ** 3)
+        for start in range(0, len(possible), block):
+            idx = possible[start : start + block]
+            originals = _originals(z[idx], wrong, dest[idx])
+            # A redirect can start from any wrong class. No action contributes
+            # only to the identity permutation. Both paths can emit the same row.
+            weight = mass[idx, :, None] + stay[:, None] * (wrong == dest[idx, :, None])
+            with np.errstate(divide="ignore"):
+                lw = np.log(weight)
+            for prior, mean in regimes:
+                joint = _log_density(originals - mean[:, None, :], self.shared_error)
+                joint += lw[:, 0, :, None, None]
+                joint += lw[:, 1, None, :, None]
+                joint += lw[:, 2, None, None, :]
+                logp = logsumexp(joint, axis=(1, 2, 3))
+                result[idx] = np.logaddexp(result[idx], prior + logp)
+        return result
+
+    def bayes_oracle(self, preds, latent):
+        """Sum over preimages. The log-ratio Jacobian is permutation invariant."""
+        z = centered_logits(preds, np.asarray(self.temperatures)[:, None])
+        scores = np.column_stack(
+            [self._label_density(z, label) for label in range(self.n_classes)]
+        )
+        if not np.all(np.isfinite(scores.max(axis=1))):
+            raise ValueError("Reports have no finite likelihood under this panel")
+        return softmax(scores, axis=1)
+
+
+def _originals(z, wrong, dest):
+    """Undo each possible source-to-destination swap, including the identity."""
+    rows = np.arange(len(z))[:, None, None]
+    models = np.arange(3)[None, :, None]
+    choices = np.arange(len(wrong))[None, None, :]
+    d = dest[:, :, None]
+    candidates = np.repeat(z[:, :, None, :], len(wrong), axis=2)
+    candidates[rows, models, choices, wrong] = z[rows, models, d]
+    candidates[rows, models, choices, d] = z[rows, models, wrong]
+    return candidates
+
+
+def _log_density(residual, rho):
+    """Equicorrelated log density up to a common constant, for all triples.
+
+    The axes are (row, provider, original position, class). Compute pairwise
+    differences before squaring to avoid cancellation near perfect correlation.
+    The precision is (I + rho/(1-rho) * (3I - 11')) / (1 + 2 rho).
+    """
+    norms = (residual**2).sum(axis=-1)
+    quadratic = (
+        norms[:, 0, :, None, None]
+        + norms[:, 1, None, :, None]
+        + norms[:, 2, None, None, :]
+    )
+    if rho:
+
+        def distance(i, j):
+            delta = residual[:, i, :, None, :] - residual[:, j, None, :, :]
+            return (delta**2).sum(axis=-1)
+
+        quadratic += (rho / (1 - rho)) * (
+            distance(0, 1)[:, :, :, None]
+            + distance(0, 2)[:, :, None, :]
+            + distance(1, 2)[:, None, :, :]
+        )
+    return quadratic * (-0.5 / (1 + 2 * rho))
+
 
 class SimilarClasses38(Scenario):
     """Mix a shared 3 ↔ 8 preference with provider-private destinations.
@@ -150,7 +261,6 @@ class SimilarClasses38(Scenario):
             provider_matrices=private,
             deviation_mix=deviation_mix,
             strength=1.0,
-            votes=(0, 0),
         )
         default_name = (
             f"similar_classes_38_deviation_mix{deviation_mix}"
@@ -170,81 +280,4 @@ class SimilarClasses38(Scenario):
         return self.panel.sample(n, rng)
 
     def bayes_oracle(self, preds, latent):
-        """Condition on reported probabilities alone, integrating out difficulty.
-
-        Centering log probabilities removes the unknown softmax normalizer.
-        Each class then has the same between-provider covariance on the
-        class-contrast subspace. The change-of-variables factor is invariant
-        to within-provider permutations and cancels across candidate labels.
-        """
-        p = np.asarray(preds, dtype=float)
-        if not np.all(np.isfinite(p) & (p > 0)):
-            raise ValueError("SimilarClasses38 requires positive continuous reports")
-        panel = self.panel
-        logp = np.log(p)
-        z = (logp - logp.mean(axis=2, keepdims=True)) * np.asarray(panel.temperatures)[
-            None, :, None
-        ]
-        covariance = np.full((3, 3), panel.shared_error)
-        np.fill_diagonal(covariance, 1.0)
-        precision = np.linalg.inv(covariance)
-
-        # For label c the mean shift is a (e_c - 1/C)' in centered logits.
-        # Neither the true class score nor the mean shift changes in a swap.
-        # Omit the common quadratic in z here and correct it below.
-        boost = panel.separation * np.asarray(panel.strengths)
-        projection = (precision @ boost) @ z
-        penalty = 0.5 * (1 - 1 / self.n_classes) * (boost @ precision @ boost)
-        scale = panel.hard_scale
-        scores = np.logaddexp(
-            np.log1p(-panel.hard_fraction) + projection - penalty,
-            np.log(panel.hard_fraction) + scale * projection - scale**2 * penalty,
-        )
-        for label, partner in ((3, 8), (8, 3)):
-            scores[:, label] += self._swap_log_factor(z, precision, label, partner)
-        return softmax(scores, axis=1)
-
-    def _swap_log_factor(self, z, precision, label, partner):
-        # If the candidate label is right, each observed wrong maximum must
-        # be at either the paired class or the provider's private destination.
-        wrong = np.flatnonzero(np.arange(self.n_classes) != label)
-        destination = wrong[z[:, :, wrong].argmax(axis=2)]
-        mix = self.panel.deviation_mix
-        probability = (destination == partner) * (1 - mix)
-        probability += (destination == np.arange(3)) * mix
-        rows = np.flatnonzero((probability > 0).all(axis=1))
-        result = np.full(len(z), -np.inf)
-        # Bound working memory independently of the size of the dataset.
-        for start in range(0, len(rows), 512):
-            idx = rows[start : start + 512]
-            correction = _inverse_swap_log_ratio(
-                z[idx], wrong, destination[idx], precision
-            )
-            result[idx] = np.log(probability[idx]).sum(axis=1) + correction
-        return result
-
-
-def _inverse_swap_log_ratio(z, wrong, destination, precision):
-    """Sum relative densities of the 9**3 possible pre-swap reports.
-
-    Each provider may originally have had its wrong maximum at any of the
-    nine wrong classes, including its current position. Permutations preserve
-    squared norms. Only the three cross-provider dot products in the Gaussian
-    quadratic change. Evaluate 9 x 9 pairs before summing jointly over triples.
-    """
-    rows = np.arange(len(z))[:, None, None]
-    models = np.arange(3)[None, :, None]
-    choices = np.arange(len(wrong))[None, None, :]
-    dest = destination[:, :, None]
-    candidates = np.repeat(z[:, :, None, :], len(wrong), axis=2)
-    candidates[rows, models, choices, wrong] = z[rows, models, dest]
-    candidates[rows, models, choices, dest] = z[rows, models, wrong]
-
-    def pair(i, j):
-        products = candidates[:, i] @ candidates[:, j].transpose(0, 2, 1)
-        original = (z[:, i] * z[:, j]).sum(axis=1)
-        return -precision[i, j] * (products - original[:, None, None])
-
-    ratios = pair(0, 1)[:, :, :, None] + pair(0, 2)[:, :, None, :]
-    ratios += pair(1, 2)[:, None, :, :]
-    return logsumexp(ratios, axis=(1, 2, 3))
+        return self.panel.bayes_oracle(preds, latent)

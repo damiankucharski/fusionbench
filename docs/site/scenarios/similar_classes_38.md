@@ -42,8 +42,8 @@ For each possible original report $p_j$, the oracle reconstructs centred logits
 $z_{jc}=T_j(\log p_{jc}-\frac{1}{10}\sum_k \log p_{jk})$. It evaluates their **joint** Gaussian
 density on the centred subspace, accounting for shared noise. It sums over possible swaps and
 both difficulty levels, then normalises the ten label likelihoods under the uniform prior.
-This calculation is exact for continuous reports. The more general
-[Shared Confusion Panel](shared_confusion_panel.md) also supports discrete votes.
+To set your own pairs or redirect only a fraction of reports, use the
+[Shared Confusion Panel](shared_confusion_panel.md). It uses the same likelihood calculation.
 
 ## Diagnostic Profile
 

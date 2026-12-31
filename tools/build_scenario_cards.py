@@ -509,10 +509,23 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
             caption="For true class 3 the largest wrong score always goes to class 8, and conversely. For the other eight classes no swap is applied.",
         )
     if scenario_id == "shared_confusion_panel":
-        return _plot_runnerup_matrix(
-            ax, fig, bank, "Strongest wrong class (default strength=0)",
-            caption="At default settings (strength = 0), no wrong class swaps are injected and runner-up frequencies stay roughly uniform until shared_matrix and strength > 0 are supplied.",
-        )
+        # Match the three-class intervention in the example below.
+        fractions = []
+        for strength in (0.0, 0.5, 1.0):
+            control = generate_dataset(
+                scenario_id, n_per_split=EVAL_ROWS, seed=SEED, n_classes=3,
+                shared_matrix=[[0, 1, 0], [1, 0, 0], [0, 0, 0]], strength=strength,
+            )
+            p = control.test_preds[control.test_y == 0]
+            fractions.append(100 * np.mean(p[:, :, 1] > p[:, :, 2]))
+        bars = ax.bar(["0%", "50%", "100%"], fractions, width=0.55, color=C_MEAN)
+        ax.bar_label(bars, fmt="%.1f%%", padding=3)
+        ax.set(ylim=(0, 113), xlabel="Chance of a swap (strength)",
+               ylabel="Reports favouring class 1 over class 2 (%)",
+               title="Three-class example, true label 0")
+        style_axes(ax, grid_axis="y")
+        return ("In the three-class example below, count how often class 1 scores higher "
+                "than class 2 on class 0 rows. The right panel uses the ten-class default without swaps.")
 
     # 4. STRUCTURED RULES
     if scenario_id == "hardveto":
@@ -882,23 +895,15 @@ def plot_panel_a(fig, ax, scenario_id: str, bank) -> str:
 
     # 8. ADDITIONAL GENERATOR: multiclass_provider_panel
     if scenario_id == "multiclass_provider_panel":
-        idx = np.arange(len(bank.test_y))
-        labels_m = ["Model 0\n(continuous)", "Model 1\n(31 votes)", "Model 2\n(7 votes)"]
-        colors_m = [C_GOOD, C_MEAN, C_TOPN]
-        for j, (lbl, col) in enumerate(zip(labels_m, colors_m)):
-            tp = bank.test_preds[idx, j, bank.test_y]
-            zeros = (bank.test_preds[:, j, :] == 0).mean() * 100
-            parts = ax.violinplot([tp], positions=[j], widths=0.55, showmedians=True, showextrema=False)
-            for pc in parts["bodies"]:
-                pc.set_facecolor(col)
-                pc.set_alpha(0.55)
-            parts["cmedians"].set_color(C_ORACLE)
-            ax.text(j, -0.10, f"{zeros:.0f}% exact 0s", ha="center", va="top", fontsize=7.2, color="#475569")
-        ax.set_xticks([0, 1, 2], labels_m)
-        ax.set_ylim(-0.18, 1.05)
-        ax.set(ylabel="True class probability", title="Continuous vs. discrete vote probabilities")
+        zeros = (bank.test_preds == 0).mean(axis=(0, 2)) * 100
+        bars = ax.bar(["Continuous", "31 votes", "7 votes"], zeros,
+                      width=0.56, color=[C_GOOD, C_MEAN, C_TOPN])
+        ax.bar_label(bars, fmt="%.1f%%", padding=3)
+        ax.set(ylim=(0, 100), ylabel="Class scores equal to zero (%)",
+               title="Zeros in each model's reports")
         style_axes(ax, grid_axis="y")
-        return "Finite multinomial voting discretises reported probabilities and introduces exact zero class scores."
+        return ("Each bar counts zeros among all ten class scores on every test row. "
+                "A class can receive no votes even if it is the correct answer.")
 
     raise ValueError(f"Missing Panel A implementation for scenario: {scenario_id}")
 
@@ -1055,7 +1060,7 @@ def render_scenario_figure(scenario_id: str, bank, scores: dict, card: dict) -> 
 
 
 # =========================================================================
-# BENCHMARK LANDSCAPE FIGURE (ALL 34 STANDARD SCENARIOS)
+# BENCHMARK LANDSCAPE FIGURE (ALL 36 STANDARD SCENARIOS)
 # =========================================================================
 
 def render_landscape_figure(all_scores: dict[str, dict[str, dict[str, float]]], cards_cfg: dict) -> None:
@@ -1190,6 +1195,10 @@ def render_card_markdown(
 
     # Code snippet comparing default vs contrasting intervention
     try_opts = ", ".join(f"{k}={format_py_value(v)}" for k, v in card["try_parameters"].items())
+    control_opts = "".join(
+        f", {k}={format_py_value(v)}" for k, v in card.get("control_parameters", {}).items()
+    )
+    control_label = "Control" if control_opts else "Default"
     try_label = card["try_label"]
     cols_to_print = '["method", "fit_brier", "test_brier", "test_log_loss"]' if scenario_id == "miscalibration" else '["method", "fit_brier", "test_brier"]'
     code_block = textwrap.dedent(
@@ -1201,10 +1210,10 @@ def render_card_markdown(
 
         baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
 
-        default_bank = generate_dataset("{scenario_id}", n_per_split={EVAL_ROWS:_}, seed={SEED})
+        default_bank = generate_dataset("{scenario_id}", n_per_split={EVAL_ROWS:_}, seed={SEED}{control_opts})
         variant_bank = generate_dataset("{scenario_id}", n_per_split={EVAL_ROWS:_}, seed={SEED}, {try_opts})
 
-        for label, ds in [("Default", default_bank), ("{try_label}", variant_bank)]:
+        for label, ds in [("{control_label}", default_bank), ("{try_label}", variant_bank)]:
             res = evaluate_dataset(ds, baselines)
             print(f"=== {{label}} ===")
             print(res[{cols_to_print}].to_string(index=False))
@@ -1215,6 +1224,8 @@ def render_card_markdown(
     params = parameter_defaults(cls)
     primary = set(card.get("primary_knobs", []))
     descriptions = dict(definitions)
+    if scenario_id in ("saturated", "multiclass_committee"):
+        descriptions["n_classes"] = "Number of target classes (integer ≥ 2)."
     if bank.task == "multiclass" and "accuracy" in params:
         descriptions["accuracy"] = "Controls true-class logit separation; higher values increase individual model accuracy."
     if scenario_id == "class_specialist" and "specialist_strength" in params:

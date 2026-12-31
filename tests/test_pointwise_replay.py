@@ -1,17 +1,18 @@
-"""Standard posteriors can be replayed without realized hidden state."""
+"""Built-in posteriors can be replayed without realized hidden state."""
 
 import numpy as np
 import pytest
 
 from fusionbench import get_scenario
 from fusionbench.profiles import list_profiles
-from fusionbench.scenarios.registry import STANDARD_SCENARIOS
+from fusionbench.scenarios.registry import BUILTIN_IDS, STANDARD_SCENARIOS
 
 
-@pytest.mark.parametrize("name", STANDARD_SCENARIOS)
+@pytest.mark.parametrize("name", BUILTIN_IDS)
 def test_reference_needs_only_one_row_and_design_constants(name):
     size = 37
-    for settings in list_profiles(name).values():
+    profiles = list_profiles(name) if name in STANDARD_SCENARIOS else {"default": {}}
+    for settings in profiles.values():
         scenario = get_scenario(name, **settings)
         bank = scenario.build(size, seed=6151)
         for split in ("fit", "test"):

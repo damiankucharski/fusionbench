@@ -83,7 +83,7 @@ def test_posterior_matches_joint_density_over_inverse_swaps(mix):
 
 def test_default_provides_three_continuous_predictions_and_a_posterior():
     scenario = get_scenario("similar_classes_38")
-    assert tuple(scenario.knobs["votes"]) == (0, 0)
+    assert "votes" not in scenario.knobs
     data = scenario.build(n_per_split=128, seed=97)
     for split in ("fit", "test"):
         preds = getattr(data, f"{split}_preds")

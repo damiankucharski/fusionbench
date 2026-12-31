@@ -10,7 +10,6 @@ from fusionbench import (
     load_dataset,
     save_dataset,
 )
-from fusionbench.scenarios.multiclass_provider_panel import MulticlassProviderPanel
 from fusionbench.scenarios.registry import STANDARD_SCENARIOS
 
 ID = "shared_confusion_panel"
@@ -38,7 +37,7 @@ def test_paired_defaults_and_external_rng_across_splits():
         },
         {"strength": 1},
     ]
-    base = get_scenario("multiclass_provider_panel")
+    base = get_scenario(ID)
     for kwargs in options:
         panel = get_scenario(ID, **kwargs)
         rng, paired = np.random.default_rng(79), np.random.default_rng(79)
@@ -51,11 +50,10 @@ def test_paired_defaults_and_external_rng_across_splits():
         assert rng.random() == paired.random()
 
 
-@pytest.mark.parametrize("votes", [(31, 7), (0, 0)])
-def test_swap_preserves_true_probability_and_each_wrong_value_and_loss(votes):
+def test_swap_preserves_true_probability_and_each_wrong_value_and_loss():
     shared, private = matrices()
-    kwargs = {"n_per_split": 211, "seed": 53, "votes": votes, "confusion_bias": 1.7}
-    original = generate_dataset("multiclass_provider_panel", **kwargs)
+    kwargs = {"n_per_split": 211, "seed": 53, "confusion_bias": 1.7}
+    original = generate_dataset(ID, **kwargs)
     for mix in (0.0, 0.5, 1.0):
         result = generate_dataset(
             ID,
@@ -67,8 +65,8 @@ def test_swap_preserves_true_probability_and_each_wrong_value_and_loss(votes):
         )
         assert (
             original.model_ids == result.model_ids
-            and result.fit_oracle is None
-            and result.test_oracle is None
+            and result.fit_oracle.shape == (211, 10)
+            and result.test_oracle.shape == (211, 10)
         )
         for split in ("fit", "test"):
             before = getattr(original, split + "_preds")
@@ -108,7 +106,7 @@ def test_swap_preserves_true_probability_and_each_wrong_value_and_loss(votes):
 def test_nested_strength_and_relative_destination_weights():
     shared = np.zeros((3, 3))
     shared[0] = (0, 1, 3)
-    kwargs = {"n_classes": 3, "votes": (0, 0), "shared_matrix": shared}
+    kwargs = {"n_classes": 3, "shared_matrix": shared}
 
     def sample(**params):
         return get_scenario(ID, **kwargs, **params).sample(
@@ -128,23 +126,42 @@ def test_nested_strength_and_relative_destination_weights():
     )
 
 
-def test_tied_largest_wrong_values_use_both_sources(monkeypatch):
-    bins = np.array([0.5, 0.25, 0.25, 0])
+def draw(**params):
+    return get_scenario(ID, **params).sample(80, np.random.default_rng(641))
 
-    def fixed_bank(self, n, latent_seed, vote_seeds):
-        return (
-            np.broadcast_to(bins, (n, 3, len(bins))).copy(),
-            np.zeros(n, dtype=int),
-            {},
+
+@pytest.mark.parametrize("classes", [3, 10])
+def test_directed_confusion_changes_only_designated_class_odds_on_hard_rows(classes):
+    params = {"n_classes": classes, "hard_fraction": 0.45}
+    x, y, meta = draw(**params)
+    altered, other_y, other_meta = draw(**params, confusion_bias=3.0)
+    hard = meta["hard"]
+    assert hard.any() and not hard.all()
+    np.testing.assert_array_equal(y, other_y)
+    np.testing.assert_array_equal(hard, other_meta["hard"])
+    expected = x.copy()
+    for j, temperature in enumerate((1.5, 1.0, 0.75)):
+        wrong = (y[hard] + 1 + j % (classes - 1)) % classes
+        expected[np.flatnonzero(hard), j, wrong] *= np.exp(3.0 / temperature)
+    expected /= expected.sum(axis=2, keepdims=True)
+    np.testing.assert_allclose(altered, expected, rtol=1e-13, atol=1e-15)
+
+
+def test_difficulty_and_strength_rescale_correct_class_odds():
+    params = {"hard_fraction": 0.4, "hard_scale": 0.55}
+    low, y, info = draw(**params, separation=2.5)
+    high, y_high, info_high = draw(**params, separation=6.0)
+    np.testing.assert_array_equal(y, y_high)
+    np.testing.assert_array_equal(info["hard"], info_high["hard"])
+    expected = low.copy()
+    for j, (strength, temperature) in enumerate(
+        zip((1.0, 0.9, 0.8), (1.5, 1.0, 0.75), strict=True)
+    ):
+        expected[np.arange(len(y)), j, y] *= np.exp(
+            (6.0 - 2.5) * strength * np.where(info["hard"], 0.55, 1.0) / temperature
         )
-
-    monkeypatch.setattr(MulticlassProviderPanel, "_sample_with_seeds", fixed_bank)
-    weights = np.zeros((4, 4))
-    weights[0, 3] = 1
-    panel = get_scenario(ID, n_classes=4, shared_matrix=weights, strength=1)
-    x, _, _ = panel.sample(1000, np.random.default_rng(43))
-    np.testing.assert_array_equal(x[:, :, 3], 0.25)
-    assert np.mean(x[:, :, 1] == 0.0) == pytest.approx(0.5, abs=0.035)
+    expected /= expected.sum(axis=2, keepdims=True)
+    np.testing.assert_allclose(high, expected, rtol=1e-13, atol=1e-15)
 
 
 def test_public_config_recorded_and_roundtrips(tmp_path):
@@ -164,6 +181,10 @@ def test_public_config_recorded_and_roundtrips(tmp_path):
     assert result.meta["parameters"]["provider_matrices"] == private.tolist()
     replay = generate_dataset(ID, **result.meta["parameters"], seed=14, n_per_split=50)
     np.testing.assert_array_equal(replay.test_preds, bank.test_preds)
+    np.testing.assert_array_equal(replay.test_oracle, bank.test_oracle)
+    np.testing.assert_array_equal(
+        result.test_oracle, bank.test_oracle.astype(np.float32)
+    )
     assert (
         replay.name == bank.name != generate_dataset(ID, seed=14, n_per_split=50).name
     )
@@ -173,6 +194,9 @@ def test_public_config_recorded_and_roundtrips(tmp_path):
     "opts",
     [
         {"strength": 1.01},
+        {"shared_error": 1.0},
+        {"shared_error": np.nan},
+        {"votes": (31, 7)},
         {"deviation_mix": -0.1},
         {"strength": True},
         {"shared_matrix": np.ones((2, 2))},
@@ -201,9 +225,7 @@ def test_similar_classes_is_a_standard_regression_case_on_both_splits():
     assert list(load_preset("standard")["scenarios"]) == expected
     assert load_preset("standard") == load_preset("standard-v8")
     data = get_scenario(scenario_id).build(n_per_split=1024, seed=37)
-    base = get_scenario("multiclass_provider_panel", votes=(0, 0)).build(
-        n_per_split=1024, seed=37
-    )
+    base = get_scenario(ID).build(n_per_split=1024, seed=37)
     for split in ("fit", "test"):
         p = getattr(data, f"{split}_preds")
         y = getattr(data, f"{split}_y")

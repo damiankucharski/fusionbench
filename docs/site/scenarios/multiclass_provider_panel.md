@@ -4,47 +4,78 @@
   <span class="fb-badge fb-badge--id">multiclass_provider_panel</span>
   <span class="fb-badge">Additional Generator</span>
   <span class="fb-badge">3 base models · Multiclass (10 classes)</span>
-  <span class="fb-badge fb-badge--muted">Evaluated on labels</span>
+  <span class="fb-badge fb-badge--oracle">Exact Bayes oracle</span>
 </div>
 
-<p class="fb-lead" markdown="1">Three heterogeneous multiclass models mixing continuous probabilities with quantised vote counts.</p>
+<p class="fb-lead" markdown="1">What does a zero mean when a classifier reports seven votes for ten classes?</p>
 
-Simulates realistic multiclass ensembles combining diverse model families (such as a calibrated neural network or logistic model alongside tree ensembles reporting discrete vote fractions like $k/31$ or $k/7$). Models differ simultaneously in strength, softmax temperature, shared error, difficulty attenuation, and reporting resolution, enabling controlled study of quantisation and temperature mismatch.
+At least three classes must get zero votes, even if the classifier assigns positive probability
+to every class. A combiner that multiplies probabilities can then rule out the correct answer.
+Compare the same predictions before and after voting to measure how much information was lost
+and how sensitive the fusion rule is to zeros.
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ ($C = 10$) and difficulty indicator $H \sim \operatorname{Bernoulli}(\text{hard_fraction})$ (`hard_fraction` $= 0.15$). Each model $j \in \{0, 1, 2\}$ receives shared and private unit-variance Gaussian logits $\mathbf{z}_j$ for each class with pairwise correlation `shared_error` $= 0.65$, a true class boost $\text{separation} \cdot s_j \cdot (\text{hard_scale} \text{ if } H = 1)$ using strength $s_j$ from `strengths`, optional `confusion_bias` on hard instances, and temperature scaling $\mathbf{p}_j = \operatorname{softmax}(\mathbf{z}_j / T_j)$ using $T_j$ from `temperatures`. Models 1 and 2 then draw multinomial vote frequencies of size `votes` $= (31, 7)$.
+Draw a uniform label $y$ and a difficulty flag $h$ with probability `hard_fraction` of being hard.
+Each classifier starts with the **same** vector of independent standard normal scores, one per class.
+On the correct class, model $j$ adds `separation` times its strength, scaled by `hard_scale` on
+hard rows. On those rows it also adds `confusion_bias` to class
+$(y+1+(j\bmod(C-1)))\bmod C$. Denote these additions by $m_j(y,h)$.
+Divide the scores by the model's temperature and apply softmax to obtain $p_j$.
+
+Model 0 reports $p_0$. Models 1 and 2 each draw a private vector
+$r_j\sim\mathrm{Dirichlet}(\frac12\mathbf{1}+\kappa p_j)$, where $\kappa$ is `concentration`.
+The half unit in each class keeps all shape parameters positive and pulls the mean toward uniform.
+A model with $v_j>0$ votes reports the frequencies of $v_j$ independent draws from $r_j$.
+With $v_j=0$ it reports $r_j$ itself. With `concentration=None` both models vote directly from $p_j$.
 
 | Model columns | Role in the ensemble pool |
 | --- | --- |
-| `provider_0` | Strongest continuous model (strength $1.0$, temperature $1.5$, unquantised probabilities). |
-| `provider_1` | Intermediate discrete model (strength $0.9$, temperature $1.0$, $31$ votes). |
-| `provider_2` | Coarser sharp-temperature model (strength $0.8$, temperature $0.75$, $7$ votes). |
+| `provider_0` | Continuous probabilities. This model anchors the shared scores. |
+| `provider_1` | 31 votes by default. Possible reports include 0, 1/31 and 2/31. |
+| `provider_2` | 7 votes by default. A single vote changes a reported probability by 1/7. |
 
 **Bayes-optimal fusion rule**
 
-No analytic posterior is exposed in `Dataset` due to the joint interaction of latent difficulty, shared
-Gaussian noise, and multinomial vote sampling. Compare methods on held-out test labels.
+For each candidate $(y,h)$, the first report determines the shared noise up to an additive constant.
+Write $P$ for subtraction of the class mean. The centered noise is
+$u=P(T_0\log p_0-m_0(y,h))$. Its likelihood is proportional to $\exp(-\|u\|^2/2)$.
+Reconstruct $p_j=\mathrm{softmax}((u+m_j(y,h))/T_j)$ for the other models.
+
+Multiply the first likelihood by the two report likelihoods. For a continuous vector use the
+Dirichlet density. For counts $n$ and $\alpha=\frac12\mathbf{1}+\kappa p_j$, the
+Dirichlet–multinomial likelihood is proportional to
+$\prod_c\Gamma(\alpha_c+n_c)/\Gamma(\alpha_c)$. A zero count contributes a factor of one.
+Direct voting uses the multinomial likelihood instead. Average over difficulty using its prior
+and normalize across labels. The oracle sees neither the private draws behind the votes nor
+the difficulty flag.
 
 ## Diagnostic Profile
 
 <figure class="fb-figure" markdown="1">
   <img src="../figures/multiclass_provider_panel.png" alt="Multiclass Panel & Voting diagnostic figure">
-  <figcaption markdown="1">**Left:** Finite multinomial voting discretises reported probabilities and introduces exact zero class scores. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, and gradient-boosted stacking. **Right:** Sweeping `shared_error` shows how the reference baselines respond across controlled parameter values. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
+  <figcaption markdown="1">**Left:** Each bar counts zeros among all ten class scores on every test row. A class can receive no votes even if it is the correct answer. **Middle:** Held-out Brier loss for the best single model selected on the fitting split, simple averaging, Top-N, Caruana selection, logistic stacking, gradient-boosted stacking, and the Bayes oracle. **Right:** Sweeping `separation` shows how each reference baseline tracks or diverges from the Bayes oracle. Evaluated on 1,024 fit / 1,024 test instances (seed 1729).</figcaption>
 </figure>
 
-| Method | Models used | Fit Brier ↓ | Test Brier ↓ |
+| Method | Models used | Test Brier ↓ | Excess over Oracle |
 | --- | ---: | ---: | ---: |
-| Best single (provider_1) | `1 / 3` | `0.0685` | `0.0678` |
-| Simple average | `3 / 3` | `0.0679` | `0.0707` |
-| Top-N (Brier) | `2 / 3` | `0.0625` | `0.0667` |
-| Caruana (Brier) | `2 / 3` | `0.0616` | `0.0643` |
-| Stacking LR | `3 / 3` | `0.0069` | `0.0213` |
-| Stacking GBDT | `3 / 3` | `0.0004` | `0.0204` |
+| Best single (provider_1) | `1 / 3` | `0.0871` | `+0.0781` |
+| Simple average | `3 / 3` | `0.0871` | `+0.0781` |
+| Top-N (Brier) | `3 / 3` | `0.0871` | `+0.0781` |
+| Caruana (Brier) | `3 / 3` | `0.0836` | `+0.0746` |
+| Stacking LR | `3 / 3` | `0.0324` | `+0.0234` |
+| Stacking GBDT | `3 / 3` | `0.0258` | `+0.0168` |
+| Bayes oracle | `3 / 3` | `0.0090` | — |
 
 ## Controlled Interventions
 
-Toggle `votes=(0, 0)` vs. `votes=(31, 7)` at the same seed: latent examples stay paired, isolating the exact effect of finite vote quantisation (including exact zero probabilities) on log space vs. probability space fusion methods.
+Hold the seed fixed and change only `votes`. The two datasets below share the private vectors.
+A particular fusion method can improve after voting even though sampling votes cannot improve
+the population Bayes risk. If the log pool changes rank, repeat with an explicit smoothing
+rule and report how you treated zeros.
+
+For a negative control set `strengths=(1, 1, 1)` and `confusion_bias=0`. Conditional on the
+first report, neither voter then supplies extra information about the class.
 
 ```python
 from fusionbench import evaluate_dataset, generate_dataset
@@ -56,7 +87,7 @@ baselines = [SimpleAverage(), TopN(metric="brier"), StackingLR(c_value=1.0)]
 default_bank = generate_dataset("multiclass_provider_panel", n_per_split=1_024, seed=1729)
 variant_bank = generate_dataset("multiclass_provider_panel", n_per_split=1_024, seed=1729, votes=[0, 0])
 
-for label, ds in [("Default", default_bank), ("Continuous probabilities (votes=(0, 0))", variant_bank)]:
+for label, ds in [("Default", default_bank), ("Continuous reports", variant_bank)]:
     res = evaluate_dataset(ds, baselines)
     print(f"=== {label} ===")
     print(res[["method", "fit_brier", "test_brier"]].to_string(index=False))
@@ -64,15 +95,15 @@ for label, ds in [("Default", default_bank), ("Continuous probabilities (votes=(
 
 | Parameter | Default | Role | Effect |
 | --- | --- | --- | --- |
-| `votes` | `(31, 7)` | **Primary** | Two nonnegative integers specifying finite multinomial vote counts for models 1 and 2 (`0` keeps continuous probabilities). |
-| `shared_error` | `0.65` | **Primary** | Fraction in [0, 1] of Gaussian logit noise shared across all three base models for each class. |
-| `confusion_bias` | `0.0` | **Primary** | Nonnegative logit boost added to a wrong class specific to each model on difficult instances. |
-| `n_classes` | `10` | Secondary | Number of target classes (integer ≥ 2; ≥ 3 for the multiclass confusion panels). |
-| `separation` | `6.0` | Secondary | Base logit separation added to the true class before applying difficulty and model strength multipliers. |
+| `votes` | `(31, 7)` | **Primary** | Vote counts for models 1 and 2 (integers from 0 to $2^{23}$). A zero requests the continuous probability vector. |
+| `concentration` | `64.0` | **Primary** | Nonnegative weight of the model scores in the Dirichlet parameters. For continuous channels use at most 100,000. With two positive vote counts, `None` skips the private draw. |
+| `separation` | `6.0` | **Primary** | Base logit separation added to the true class before applying difficulty and model strength multipliers. |
+| `n_classes` | `10` | Secondary | Number of target classes (integer ≥ 3). |
 | `hard_fraction` | `0.15` | Secondary | Fraction of instances marked as difficult, in [0, 1]. |
 | `hard_scale` | `0.55` | Secondary | Multiplier in [0, 1] attenuating class separation on difficult instances. |
 | `strengths` | `(1.0, 0.9, 0.8)` | Secondary | Three nonnegative signal strength multipliers, one for each base model. |
 | `temperatures` | `(1.5, 1.0, 0.75)` | Secondary | Three positive softmax temperature divisors, one for each base model. |
+| `confusion_bias` | `0.0` | Secondary | Nonnegative logit boost added to a wrong class specific to each model on difficult instances. |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `multiclass_provider_panel`

@@ -68,7 +68,7 @@ for label, ds in [("Default", default_bank), ("No noise distractors (n_bad=0)", 
 | Parameter | Default | Role | Effect |
 | --- | --- | --- | --- |
 | `n_bad` | `8` | **Primary** | Number of uninformative noise models concentrated near 0.5. |
-| `n_classes` | `9` | **Primary** | Number of target classes (integer ≥ 2; ≥ 3 for the multiclass confusion panels). |
+| `n_classes` | `9` | **Primary** | Number of target classes (integer ≥ 3). |
 | `corr` | `0.75` | **Primary** | Correlation of Gaussian logit noise within each class. Setting 0.0 removes shared noise. |
 | `n_good` | `8` | Secondary | Number of informative base models observing the target label. |
 | `separation` | `2.6` | Secondary | Positive Gaussian logit separation added to the true class by each correlated informative model. |
