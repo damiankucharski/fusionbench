@@ -96,8 +96,11 @@ class MulticlassProviderPanel(ThreeProviderPanel):
             # For n>0, -log B(alpha,n) differs from the log rising
             # factorial only by a count-dependent constant. A zero count
             # contributes zero even in the limit of very large concentration.
+            # Masked betaln(..., where=...) can abort with SciPy 1.17.1
+            # and NumPy 2.4.6. Evaluate only the positive counts explicitly.
+            positive = report > 0
             terms = np.zeros_like(alpha)
-            betaln(alpha, report, out=terms, where=report > 0)
+            terms[positive] = betaln(alpha[positive], report[positive])
             return -terms.sum(axis=1)
         return ((alpha - 1) * report - gammaln(alpha)).sum(axis=1)
 

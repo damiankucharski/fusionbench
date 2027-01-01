@@ -85,6 +85,32 @@ def test_joint_vote_and_continuous_densities(votes, concentration, hard_fraction
         np.testing.assert_allclose(joint.sum(axis=0), anchor, rtol=1e-12)
 
 
+def test_sparse_and_dense_votes_match_closed_form_posterior():
+    panel = get_scenario(
+        "multiclass_provider_panel",
+        n_classes=10,
+        votes=(10, 10),
+        hard_fraction=0,
+        strengths=(0, 1, 1),
+        temperatures=(1, 1, 1),
+        separation=np.log(2),
+        concentration=11,
+    )
+    a = np.array([[10] + [0] * 9, [0, 2] * 5, [1] * 10])
+    b = np.roll(a, 1, axis=0)
+    anchor = np.full(a.shape, 0.1)
+    rows = np.stack([anchor, a / 10, b / 10], axis=1)
+
+    # A uniform anchor fixes every noise contrast at zero. Each voter has
+    # Dirichlet parameters 2.5 for the candidate class and 1.5 elsewhere.
+    # For c votes the rising factorial ratio (2.5)_c / (1.5)_c is (3+2c)/3.
+    weights = (3 + 2 * a) * (3 + 2 * b)
+    expected = weights / weights.sum(axis=1, keepdims=True)
+    np.testing.assert_allclose(
+        panel.bayes_oracle(rows, {}), expected, atol=1e-14, rtol=0
+    )
+
+
 @pytest.mark.parametrize(
     "strengths, gain", [((1, 0.9, 0.8), 0.00540812946138), ((1, 1, 1), 0.0)]
 )
