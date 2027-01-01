@@ -76,7 +76,7 @@ for label, ds in [("Default", default_bank), ("Independent control (corr=0.0)", 
 
 | Parameter | Default | Role | Effect |
 | --- | --- | --- | --- |
-| `corr` | `0.85` | **Primary** | Correlation of Gaussian logit noise within each class. Setting 0.0 removes shared noise. |
+| `corr` | `0.85` | **Primary** | Within-class noise correlation in (−1, 1). The weaker model receives a negative coefficient above 0.5. |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `calibrated_suppressor`

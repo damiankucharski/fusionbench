@@ -13,7 +13,7 @@ Each model observes a noisy version of the same class signal. At the defaults, `
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ and define the monotone signal strength scale $s = \Phi^{-1}(\operatorname{clip}(\text{accuracy}, 0.500001, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$, where $\Phi^{-1}$ is the inverse standard normal CDF. For each model $m \in \{1,\dots,K\}$ and class $c \in \{0,\dots,C-1\}$, form noisy logits using the indicator $\mathbb{1}[c = Y]$ and apply softmax:
+Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ and define the monotone signal strength scale $s = \Phi^{-1}(\text{accuracy})\,(1 + 0.35\ln(\max(C, 2)))$, where $\Phi^{-1}$ is the inverse standard normal CDF. For each model $m \in \{1,\dots,K\}$ and class $c \in \{0,\dots,C-1\}$, form noisy logits using the indicator $\mathbb{1}[c = Y]$ and apply softmax:
 
 $$
 z_{m,c} = s\,\mathbb{1}[c = Y] + \varepsilon_{m,c}, \quad \varepsilon_{m,c} \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1),
@@ -75,7 +75,7 @@ for label, ds in [("Default", default_bank), ("Two models (k=2)", variant_bank)]
 | --- | --- | --- | --- |
 | `k` | `8` | **Primary** | Number of base models in the pool (positive integer). |
 | `n_classes` | `5` | **Primary** | Number of target classes (integer ≥ 2). |
-| `accuracy` | `0.6` | **Primary** | Controls true-class logit separation; higher values increase individual model accuracy. |
+| `accuracy` | `0.6` | **Primary** | Signal parameter in [0.5, 1). The resulting top-1 accuracy also depends on the number of classes. |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `multiclass_committee`

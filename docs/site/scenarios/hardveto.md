@@ -75,10 +75,10 @@ for label, ds in [("Default", default_bank), ("Veto-heavy negatives (decisive_fr
 | Parameter | Default | Role | Effect |
 | --- | --- | --- | --- |
 | `decisive_fraction` | `None` | **Primary** | Target share of decisive instances within the eligible class, in [0, 1]. `None` preserves the natural conditional share. |
-| `acc_veto` | `0.88` | **Primary** | Target accuracy of each safety detector. |
-| `rep` | `3` | **Primary** | Number of independent replicate detectors assigned to each latent Boolean condition. |
+| `acc_veto` | `0.88` | **Primary** | Target accuracy of each safety detector, in [0.5, 1). |
+| `rep` | `3` | **Primary** | Number of independent detectors per latent condition (positive integer). |
 | `positive_prevalence` | `None` | Secondary | Target prevalence of the positive class in [0, 1]. `None` preserves the natural prevalence under fair independent bits. |
-| `acc_detect` | `0.85` | Secondary | Target accuracy of each presence detector. |
+| `acc_detect` | `0.85` | Secondary | Target accuracy of each presence detector, in [0.5, 1). |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `hardveto`

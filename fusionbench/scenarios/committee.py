@@ -11,6 +11,11 @@ from typing import ClassVar
 import numpy as np
 
 from fusionbench.scenarios import calibrated as cal
+from fusionbench.scenarios._validation import (
+    closed_unit,
+    detector_accuracy,
+    integer_min,
+)
 from fusionbench.scenarios.base import Scenario
 
 
@@ -23,8 +28,10 @@ class Committee(Scenario):
         "Sum of log likelihood ratios for independent censored detectors"
     )
 
-    def __init__(self, k: int = 10, accuracy: float = 0.75, **kw):
-        super().__init__(k=k, accuracy=accuracy, **kw)
+    def __init__(self, k: int = 10, accuracy: float = 0.75, *, name=None):
+        integer_min(k, 1, "k")
+        detector_accuracy(accuracy)
+        super().__init__(k=k, accuracy=accuracy, name=name)
         self.k, self.accuracy = k, accuracy
 
     @property
@@ -64,8 +71,15 @@ class DeadWeight(Scenario):
         "Sum of detector log likelihood ratios over informative providers only"
     )
 
-    def __init__(self, n_good: int = 4, n_bad: int = 6, accuracy: float = 0.82, **kw):
-        super().__init__(n_good=n_good, n_bad=n_bad, accuracy=accuracy, **kw)
+    def __init__(
+        self, n_good: int = 4, n_bad: int = 6, accuracy: float = 0.82, *, name=None
+    ):
+        integer_min(n_good, 0, "n_good")
+        integer_min(n_bad, 0, "n_bad")
+        if not n_good and not n_bad:
+            raise ValueError("n_good and n_bad must specify at least one provider")
+        detector_accuracy(accuracy)
+        super().__init__(n_good=n_good, n_bad=n_bad, accuracy=accuracy, name=name)
         self.n_good, self.n_bad, self.accuracy = n_good, n_bad, accuracy
 
     @property
@@ -111,8 +125,10 @@ class Needle(DeadWeight):
         "Sum of detector log likelihood ratios over informative providers only"
     )
 
-    def __init__(self, n_good: int = 3, n_bad: int = 97, accuracy: float = 0.80, **kw):
-        super().__init__(n_good=n_good, n_bad=n_bad, accuracy=accuracy, **kw)
+    def __init__(
+        self, n_good: int = 3, n_bad: int = 97, accuracy: float = 0.80, *, name=None
+    ):
+        super().__init__(n_good=n_good, n_bad=n_bad, accuracy=accuracy, name=name)
 
 
 class Saturated(Scenario):
@@ -133,9 +149,16 @@ class Saturated(Scenario):
         n_classes: int = 4,
         accuracy: float = 0.95,
         corr: float = 0.95,
-        **kw,
+        *,
+        name=None,
     ):
-        super().__init__(k=k, n_classes=n_classes, accuracy=accuracy, corr=corr, **kw)
+        integer_min(k, 1, "k")
+        integer_min(n_classes, 2, "n_classes")
+        detector_accuracy(accuracy)
+        closed_unit(corr, "corr")
+        super().__init__(
+            k=k, n_classes=n_classes, accuracy=accuracy, corr=corr, name=name
+        )
         self.k, self._nc, self.accuracy, self.corr = k, n_classes, accuracy, corr
 
     @property

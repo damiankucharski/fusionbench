@@ -76,8 +76,8 @@ for label, ds in [("Default", default_bank), ("Zero bias calibrated control", va
 | `bias_spread` | `2.0` | **Primary** | Nonnegative half width of evenly spaced logit intercept offsets across the base models (0.0 removes spread across models). |
 | `bias_shift` | `0.75` | **Primary** | Constant additive logit intercept offset shared across every base model in the pool. |
 | `positive_prevalence` | `0.15` | **Primary** | Target prevalence of the positive class in [0, 1]. `None` preserves the natural prevalence under fair independent bits. |
-| `k` | `6` | Secondary | Number of base models in the pool (positive integer). |
-| `accuracy` | `0.8` | Secondary | Target classification accuracy of each base detector on the binary condition it observes. |
+| `k` | `6` | Secondary | Number of models with distinct decision biases (integer ≥ 2). |
+| `accuracy` | `0.8` | Secondary | Accuracy before adding the bias, in (0.5, 1). |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `threshold_asymmetry`

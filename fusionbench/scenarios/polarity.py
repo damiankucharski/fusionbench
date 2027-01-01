@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.special import expit
 
+from fusionbench.scenarios._validation import closed_unit, half_open_corr
 from fusionbench.scenarios.base import Scenario
 from fusionbench.scenarios.calibrated import acc_to_strength
 
@@ -13,10 +14,10 @@ class PolarityFault(Scenario):
     primary_metric = "brier"
     oracle_description = "Bounded log odds for a sign-flipping sensor plus the Gaussian discriminant for the stable block"
 
-    def __init__(self, fault_rate=0.1, correlation=0.65, **kw):
-        if not 0 <= fault_rate <= 1 or not 0 <= correlation < 1:
-            raise ValueError("use fault rate in [0,1] and correlation in [0,1)")
-        super().__init__(fault_rate=fault_rate, correlation=correlation, **kw)
+    def __init__(self, fault_rate=0.1, correlation=0.65, *, name=None):
+        closed_unit(fault_rate, "fault_rate")
+        half_open_corr(correlation, "correlation")
+        super().__init__(fault_rate=fault_rate, correlation=correlation, name=name)
         self.fault_rate = fault_rate
         self.correlation = correlation
         self.strengths = np.array(

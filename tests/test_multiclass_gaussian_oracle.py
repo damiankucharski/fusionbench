@@ -37,8 +37,7 @@ def density_reference(p, accuracy, rho):
         (Saturated(), 0.95),
         (Saturated(k=3, n_classes=3, accuracy=0.68, corr=0.4), 0.4),
         (Saturated(k=3, n_classes=3, accuracy=0.8, corr=1), 1),
-        (Saturated(k=3, n_classes=3, accuracy=0.8, corr=2), 1),
-        (Saturated(k=3, n_classes=3, accuracy=0.8, corr=-1), 0),
+        (Saturated(k=3, n_classes=3, accuracy=0.8, corr=0), 0),
     ],
 )
 def test_public_oracle_matches_density_in_observed_coordinates(scenario, rho):
@@ -47,6 +46,12 @@ def test_public_oracle_matches_density_in_observed_coordinates(scenario, rho):
     np.testing.assert_allclose(
         q, density_reference(p, scenario.accuracy, rho), atol=2e-13, rtol=1e-11
     )
+
+
+@pytest.mark.parametrize("corr", [2, -1, 1.5, True, np.nan])
+def test_saturated_rejects_invalid_correlations_instead_of_clipping(corr):
+    with pytest.raises(ValueError, match="corr"):
+        Saturated(corr=corr)
 
 
 def test_small_positive_probabilities_retain_their_evidence():

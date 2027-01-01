@@ -33,7 +33,7 @@ $$
 \ell_s(\epsilon)=-\ell_s(1-\epsilon).
 $$
 
-Here $\Phi$ is the standard normal CDF. A chance detector ($s=0$) reports 0.5 and contributes zero evidence. For other settings the generator bounds the argument of $\Phi^{-1}$ to $[0.500001,1-10^{-9}]$. Conditional independence gives
+Here $\Phi$ is the standard normal CDF. A chance detector ($s=0$) reports 0.5 and contributes zero evidence. Choose $0.5 \leq \text{accuracy} < 1$ so the signal strength is nonnegative and finite. Conditional independence gives
 
 $$
 q^\star(\mathbf p)=\sigma\!\left(\sum_{m=1}^K \ell_s(p_m)\right).
@@ -79,7 +79,7 @@ for label, ds in [("Default", default_bank), ("Two models (k=2)", variant_bank)]
 | Parameter | Default | Role | Effect |
 | --- | --- | --- | --- |
 | `k` | `10` | **Primary** | Number of base models in the pool (positive integer). |
-| `accuracy` | `0.75` | **Primary** | Target classification accuracy of each base detector on the binary condition it observes. |
+| `accuracy` | `0.75` | **Primary** | Accuracy on the binary condition each detector observes, in [0.5, 1). |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `committee`

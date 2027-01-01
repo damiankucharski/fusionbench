@@ -13,6 +13,7 @@ from typing import ClassVar
 import numpy as np
 
 from fusionbench.scenarios import calibrated as cal
+from fusionbench.scenarios._validation import detector_accuracy
 from fusionbench.scenarios.base import Scenario
 
 
@@ -32,8 +33,12 @@ class GatedExperts(Scenario):
         "(1-S)*E1 + S*E2 using selector and expert posteriors after censoring"
     )
 
-    def __init__(self, acc_select: float = 0.92, acc_expert: float = 0.90, **kw):
-        super().__init__(acc_select=acc_select, acc_expert=acc_expert, **kw)
+    def __init__(
+        self, acc_select: float = 0.92, acc_expert: float = 0.90, *, name=None
+    ):
+        detector_accuracy(acc_select, "acc_select")
+        detector_accuracy(acc_expert, "acc_expert")
+        super().__init__(acc_select=acc_select, acc_expert=acc_expert, name=name)
         self.acc_select, self.acc_expert = acc_select, acc_expert
 
     @property

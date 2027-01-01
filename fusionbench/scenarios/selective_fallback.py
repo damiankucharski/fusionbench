@@ -21,7 +21,8 @@ class SelectiveFallback(Scenario):
         expose_flag=False,
         hard_fraction=0.30,
         neutral_rate=0.20,
-        **kw,
+        *,
+        name=None,
     ):
         if any(not 0 <= s <= 1 for s in (fallback_rate, hard_fraction, neutral_rate)):
             raise ValueError(
@@ -46,7 +47,7 @@ class SelectiveFallback(Scenario):
             expose_flag=self.expose_flag,
             hard_fraction=self.hard_fraction,
             neutral_rate=self.neutral_rate,
-            **kw,
+            name=name,
         )
 
     @property

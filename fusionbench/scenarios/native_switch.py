@@ -64,15 +64,16 @@ class NativeSwitch(Scenario):
         "Mixture of an ordered two-provider FAR gate and an affine logit posterior"
     )
 
-    def __init__(self, mixing=0.0, role_seed=0, material_fraction=None, **kw):
+    def __init__(self, mixing=0.0, role_seed=0, material_fraction=None, *, name=None):
         if not 0 <= mixing <= 1:
             raise ValueError("mixing must lie in [0, 1]")
+        knobs = {"mixing": mixing, "role_seed": role_seed}
         if material_fraction is not None:
             if not 0 <= material_fraction <= 1:
                 raise ValueError("material_fraction must lie in [0, 1]")
-            kw["material_fraction"] = material_fraction
+            knobs["material_fraction"] = material_fraction
             self.evaluation_group_fields = ("material",)
-        super().__init__(mixing=mixing, role_seed=role_seed, **kw)
+        super().__init__(name=name, **knobs)
         self.mixing = mixing
         self.material_fraction = material_fraction
         self.roles = np.random.default_rng([role_seed, 15]).permutation(6)[:2]

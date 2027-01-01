@@ -81,10 +81,10 @@ for label, ds in [("Default", default_bank), ("Independent control (corr=0.0)", 
 
 | Parameter | Default | Role | Effect |
 | --- | --- | --- | --- |
-| `corr` | `0.85` | **Primary** | Correlation of Gaussian logit noise within each class. Setting 0.0 removes shared noise. |
-| `n_block` | `8` | **Primary** | Number of base models belonging to the correlated block. |
-| `n_diverse` | `2` | **Primary** | Number of independent base models outside the correlated block. |
-| `accuracy` | `0.75` | Secondary | Target classification accuracy of each base detector on the binary condition it observes. |
+| `corr` | `0.85` | **Primary** | Correlation of Gaussian logit noise in [0, 1]. At 0 the noise is independent, at 1 it is shared completely. |
+| `n_block` | `8` | **Primary** | Size of the correlated block (integer ≥ 0). At least one model must remain in the full pool. |
+| `n_diverse` | `2` | **Primary** | Number of independent models outside the block (integer ≥ 0). |
+| `accuracy` | `0.75` | Secondary | Accuracy on the binary condition each detector observes, in [0.5, 1). |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `correlated`

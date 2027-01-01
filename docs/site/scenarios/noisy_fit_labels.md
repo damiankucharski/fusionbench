@@ -68,9 +68,9 @@ for label, ds in [("Default", default_bank), ("Clean fitting labels (fit_label_n
 | Parameter | Default | Role | Effect |
 | --- | --- | --- | --- |
 | `fit_label_noise` | `0.2` | **Primary** | Symmetric probability in [0, 0.5) of flipping binary labels on the fitting split. |
-| `n_bad` | `12` | **Primary** | Number of uninformative noise models concentrated near 0.5. |
-| `accuracy` | `0.8` | **Primary** | Target classification accuracy of each base detector on the binary condition it observes. |
-| `n_good` | `4` | Secondary | Number of informative base models observing the target label. |
+| `n_bad` | `12` | **Primary** | Number of independent noise models (integer ≥ 0). |
+| `accuracy` | `0.8` | **Primary** | Accuracy of informative models against the clean label, in (0.5, 1). |
+| `n_good` | `4` | Secondary | Number of informative models (integer ≥ 1). |
 | `test_label_noise` | `0.0` | Secondary | Symmetric probability in [0, 0.5) of flipping binary labels on the held-out test split. |
 
 ??? note "API reference & reproducibility details"

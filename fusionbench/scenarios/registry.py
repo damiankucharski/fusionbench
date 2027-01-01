@@ -172,6 +172,19 @@ def get_scenario(scenario_id: str, **params) -> Scenario:
     return scenario
 
 
+def _configured_scenario(spec: str | type[Scenario], params: dict) -> Scenario:
+    """Keep control validation and IDs consistent for sweeps accepting classes."""
+    if isinstance(spec, str):
+        return get_scenario(spec, **params)
+    if not isinstance(spec, type) or not issubclass(spec, Scenario):
+        raise TypeError("Expected a registered scenario ID or a Scenario subclass")
+    for name, cls in SCENARIOS.items():
+        if cls is spec:
+            return get_scenario(name, **params)
+    # Unregistered user extensions can define their own dynamic controls.
+    return spec(**params)
+
+
 def generate_dataset(
     scenario_id: str, *, n_per_split: int = 50_000, seed: int = 0, **params
 ) -> Dataset:

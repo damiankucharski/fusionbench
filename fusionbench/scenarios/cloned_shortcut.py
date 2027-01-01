@@ -32,7 +32,9 @@ class ClonedShortcut(Scenario):
     n_stable = 2
     n_shortcut = 6
 
-    def __init__(self, clone_probability=1.0, test_reversal_probability=1.0, **kwargs):
+    def __init__(
+        self, clone_probability=1.0, test_reversal_probability=1.0, *, name=None
+    ):
         self.clone_probability = _probability(clone_probability, "clone_probability")
         self.test_reversal_probability = _probability(
             test_reversal_probability, "test_reversal_probability"
@@ -40,7 +42,7 @@ class ClonedShortcut(Scenario):
         super().__init__(
             clone_probability=self.clone_probability,
             test_reversal_probability=self.test_reversal_probability,
-            **kwargs,
+            name=name,
         )
 
     def model_ids(self):

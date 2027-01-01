@@ -25,6 +25,11 @@ from scipy.special import expit
 from scipy.stats import binom
 
 from fusionbench.scenarios import calibrated as cal
+from fusionbench.scenarios._validation import (
+    closed_unit,
+    detector_accuracy,
+    integer_min,
+)
 from fusionbench.scenarios.base import Scenario
 
 
@@ -50,8 +55,13 @@ class _GateScenario(Scenario):
     evidence masses by their new prior divided by their original prior.
     """
 
-    def __init__(self, *, positive_prevalence=None, decisive_fraction=None, **kw):
-        self._depth = kw.get("m", kw.get("n_detect", self._fixed_depth))
+    def __init__(
+        self, knobs, /, *, positive_prevalence=None, decisive_fraction=None, name=None
+    ):
+        # Subclasses pass their detector settings separately. Only the named
+        # options above can be forwarded by callers of a concrete gate.
+        integer_min(knobs["rep"], 1, "rep")
+        self._depth = knobs.get("m", knobs.get("n_detect", self._fixed_depth))
         self._active = positive_prevalence is not None or decisive_fraction is not None
         self._positive_eligible = self._kind in ("rescue", "paths", "compound")
         self._count_gate = self._kind in ("weak", "rescue")
@@ -61,12 +71,9 @@ class _GateScenario(Scenario):
                 ("decisive_fraction", decisive_fraction),
             ):
                 if value is not None:
-                    if not 0 <= value <= 1:
-                        raise ValueError(f"{key} must lie in [0, 1]")
-                    kw[key] = value
+                    closed_unit(value, key)
+                    knobs[key] = value
             if self._count_gate:
-                if not isinstance(self._depth, (int, np.integer)) or self._depth < 1:
-                    raise ValueError("Gate depth must be a positive integer")
                 self._depth = int(self._depth)
                 counts = np.arange(self._depth + 1)
                 # Count successes in OR, failures in AND. Groups 0,1,2 are
@@ -98,7 +105,7 @@ class _GateScenario(Scenario):
                 "Clipped Gaussian detector likelihoods integrated over Boolean "
                 "patterns with the configured label and decisive-case probabilities."
             )
-        super().__init__(**kw)
+        super().__init__(name=name, **knobs)
 
     def _set_prior(self, log_base, prevalence, fraction):
         """Adjust label odds and the conditional pattern mix independently."""
@@ -251,7 +258,11 @@ class HardVeto(_GateScenario):
     def __init__(
         self, acc_detect: float = 0.85, acc_veto: float = 0.88, rep: int = 3, **kw
     ):
-        super().__init__(acc_detect=acc_detect, acc_veto=acc_veto, rep=rep, **kw)
+        detector_accuracy(acc_detect, "acc_detect")
+        detector_accuracy(acc_veto, "acc_veto")
+        super().__init__(
+            {"acc_detect": acc_detect, "acc_veto": acc_veto, "rep": rep}, **kw
+        )
         self.acc_detect, self.acc_veto, self.rep = acc_detect, acc_veto, rep
 
     @property
@@ -287,7 +298,9 @@ class HardRescue(_GateScenario):
     oracle_description = "Noisy OR of condition posteriors given censored reports"
 
     def __init__(self, n_detect: int = 3, accuracy: float = 0.88, rep: int = 2, **kw):
-        super().__init__(n_detect=n_detect, accuracy=accuracy, rep=rep, **kw)
+        integer_min(n_detect, 1, "n_detect")
+        detector_accuracy(accuracy)
+        super().__init__({"n_detect": n_detect, "accuracy": accuracy, "rep": rep}, **kw)
         self.n_detect, self.accuracy, self.rep = n_detect, accuracy, rep
 
     @property
@@ -324,7 +337,9 @@ class WeakestLink(_GateScenario):
     oracle_description = "Product of condition posteriors given censored reports"
 
     def __init__(self, m: int = 4, accuracy: float = 0.85, rep: int = 2, **kw):
-        super().__init__(m=m, accuracy=accuracy, rep=rep, **kw)
+        integer_min(m, 1, "m")
+        detector_accuracy(accuracy)
+        super().__init__({"m": m, "accuracy": accuracy, "rep": rep}, **kw)
         self.m, self.accuracy, self.rep = m, accuracy, rep
 
     @property
@@ -366,7 +381,8 @@ class TwoPathways(_GateScenario):
     )
 
     def __init__(self, accuracy: float = 0.9, rep: int = 3, **kw):
-        super().__init__(accuracy=accuracy, rep=rep, **kw)
+        detector_accuracy(accuracy)
+        super().__init__({"accuracy": accuracy, "rep": rep}, **kw)
         self.accuracy, self.rep = accuracy, rep
 
     @property
@@ -402,14 +418,16 @@ class Parity(Scenario):
     )
 
     def __init__(
-        self, accuracy: float = 0.92, rep: int = 2, second_accuracy=None, **kw
+        self, accuracy: float = 0.92, rep: int = 2, second_accuracy=None, *, name=None
     ):
+        integer_min(rep, 1, "rep")
+        detector_accuracy(accuracy)
+        knobs = {"accuracy": accuracy, "rep": rep}
         if second_accuracy is not None:
-            if not 0.5 <= second_accuracy < 1:
-                raise ValueError("second_accuracy must lie in [0.5, 1)")
-            kw["second_accuracy"] = second_accuracy
+            detector_accuracy(second_accuracy, "second_accuracy")
+            knobs["second_accuracy"] = second_accuracy
         self.second_accuracy = second_accuracy
-        super().__init__(accuracy=accuracy, rep=rep, **kw)
+        super().__init__(name=name, **knobs)
         self.accuracy, self.rep = accuracy, rep
 
     @property
@@ -430,9 +448,6 @@ class Parity(Scenario):
             self.rep,
             rng,
         )
-        if self.second_accuracy == 0.5:
-            for column in b:
-                column.fill(0.5)
         return np.stack(a + b, axis=1), y, {}
 
     def bayes_oracle(self, preds, latent):
@@ -468,8 +483,17 @@ class Compound(_GateScenario):
         rep: int = 3,
         **kw,
     ):
+        detector_accuracy(acc_core, "acc_core")
+        detector_accuracy(acc_rescue, "acc_rescue")
+        detector_accuracy(acc_safe, "acc_safe")
         super().__init__(
-            acc_core=acc_core, acc_rescue=acc_rescue, acc_safe=acc_safe, rep=rep, **kw
+            {
+                "acc_core": acc_core,
+                "acc_rescue": acc_rescue,
+                "acc_safe": acc_safe,
+                "rep": rep,
+            },
+            **kw,
         )
         self.acc_core, self.acc_rescue, self.acc_safe, self.rep = (
             acc_core,

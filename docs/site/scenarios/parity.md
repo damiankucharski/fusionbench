@@ -70,8 +70,8 @@ for label, ds in [("Default", default_bank), ("Weak second bit (second_accuracy=
 | Parameter | Default | Role | Effect |
 | --- | --- | --- | --- |
 | `second_accuracy` | `None` | **Primary** | Target accuracy of detectors for the second XOR bit in [0.5, 1). `None` matches `accuracy`. |
-| `accuracy` | `0.92` | **Primary** | Target classification accuracy of each base detector on the binary condition it observes. |
-| `rep` | `2` | Secondary | Number of independent replicate detectors assigned to each latent Boolean condition. |
+| `accuracy` | `0.92` | **Primary** | Accuracy on the binary condition each detector observes, in [0.5, 1). |
+| `rep` | `2` | Secondary | Number of independent detectors per latent condition (positive integer). |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `parity`

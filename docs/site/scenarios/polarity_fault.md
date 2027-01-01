@@ -72,8 +72,8 @@ for label, ds in [("Default", default_bank), ("Fault-free control (fault_rate=0.
 
 | Parameter | Default | Role | Effect |
 | --- | --- | --- | --- |
-| `fault_rate` | `0.1` | **Primary** | Probability that the unstable sensor reverses the sign of its evidence on a given instance. |
-| `correlation` | `0.65` | **Primary** | Pairwise noise correlation within each class among the six stable models. |
+| `fault_rate` | `0.1` | **Primary** | Probability in [0, 1] that the unstable sensor reverses the sign of its evidence. |
+| `correlation` | `0.65` | **Primary** | Pairwise noise correlation among the six stable models, in [0, 1). |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `polarity_fault`

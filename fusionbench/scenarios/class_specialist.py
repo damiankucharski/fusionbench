@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from numbers import Integral, Real
+from numbers import Real
 from typing import ClassVar
 
 import numpy as np
 from scipy.special import softmax
 
+from fusionbench.scenarios._validation import integer_min
 from fusionbench.scenarios.base import Scenario
 from fusionbench.scenarios.calibrated import log_report_probabilities
 
@@ -21,16 +22,6 @@ def _nonneg_real(value, name: str) -> float:
     ):
         raise ValueError(f"{name} must be a finite nonnegative real number")
     return float(value)
-
-
-def _integer_min(value, minimum: int, name: str) -> int:
-    if (
-        isinstance(value, (bool, np.bool_))
-        or not isinstance(value, Integral)
-        or int(value) < minimum
-    ):
-        raise ValueError(f"{name} must be an integer >= {minimum}")
-    return int(value)
 
 
 class ClassSpecialist(Scenario):
@@ -59,10 +50,11 @@ class ClassSpecialist(Scenario):
         k_generalists: int = 2,
         generalist_strength: float = 1.6,
         specialist_strength: float = 3.2,
-        **kwargs,
+        *,
+        name=None,
     ):
-        self._n_classes = _integer_min(n_classes, 3, "n_classes")
-        self.k_generalists = _integer_min(k_generalists, 1, "k_generalists")
+        self._n_classes = integer_min(n_classes, 3, "n_classes")
+        self.k_generalists = integer_min(k_generalists, 1, "k_generalists")
         self.generalist_strength = _nonneg_real(
             generalist_strength, "generalist_strength"
         )
@@ -74,7 +66,7 @@ class ClassSpecialist(Scenario):
             k_generalists=self.k_generalists,
             generalist_strength=self.generalist_strength,
             specialist_strength=self.specialist_strength,
-            **kwargs,
+            name=name,
         )
 
     @property

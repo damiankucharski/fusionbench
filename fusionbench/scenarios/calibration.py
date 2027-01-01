@@ -14,6 +14,11 @@ import numpy as np
 from scipy.special import expit
 
 from fusionbench.scenarios import calibrated as cal
+from fusionbench.scenarios._validation import (
+    closed_unit,
+    detector_accuracy,
+    integer_min,
+)
 from fusionbench.scenarios.base import Scenario
 
 
@@ -32,8 +37,9 @@ class Miscalibration(Scenario):
         temperature_range: float = 1.0,
         name: str | None = None,
     ):
-        if not 0 <= temperature_range <= 1:
-            raise ValueError("temperature_range must lie in [0, 1]")
+        integer_min(k, 1, "k")
+        detector_accuracy(accuracy)
+        closed_unit(temperature_range, "temperature_range")
         self.temperature_range = temperature_range
         kw = {}
         if temperature_range != 1:
@@ -84,8 +90,13 @@ class MulticlassCommittee(Scenario):
     expected_winners: ClassVar[list[str]] = ["stacking_lr", "simple_average"]
     oracle_description = "strength-weighted product from independent Gaussian logits"
 
-    def __init__(self, k: int = 8, n_classes: int = 5, accuracy: float = 0.6, **kw):
-        super().__init__(k=k, n_classes=n_classes, accuracy=accuracy, **kw)
+    def __init__(
+        self, k: int = 8, n_classes: int = 5, accuracy: float = 0.6, *, name=None
+    ):
+        integer_min(k, 1, "k")
+        integer_min(n_classes, 2, "n_classes")
+        detector_accuracy(accuracy)
+        super().__init__(k=k, n_classes=n_classes, accuracy=accuracy, name=name)
         self.k, self._nc, self.accuracy = k, n_classes, accuracy
 
     @property

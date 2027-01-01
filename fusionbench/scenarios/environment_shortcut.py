@@ -32,7 +32,8 @@ class EnvironmentShortcut(Scenario):
         stable_accuracy=0.75,
         shortcut_accuracy=0.90,
         stable_only=False,
-        **kw,
+        *,
+        name=None,
     ):
         self.fit_mix, self.test_mix = _mixture(fit_mix), _mixture(test_mix)
         if not 0.5 <= stable_accuracy <= 1 or not 0.5 <= shortcut_accuracy <= 1:
@@ -52,7 +53,7 @@ class EnvironmentShortcut(Scenario):
             stable_accuracy=self.stable_accuracy,
             shortcut_accuracy=self.shortcut_accuracy,
             stable_only=self.stable_only,
-            **kw,
+            name=name,
         )
 
     @property

@@ -2,24 +2,15 @@
 
 from __future__ import annotations
 
-from numbers import Integral, Real
+from numbers import Real
 from typing import ClassVar
 
 import numpy as np
 from scipy.special import softmax
 
+from fusionbench.scenarios._validation import half_open_corr, integer_min
 from fusionbench.scenarios.base import Scenario
 from fusionbench.scenarios.calibrated import log_report_probabilities
-
-
-def _integer_min(value, minimum: int, name: str) -> int:
-    if (
-        isinstance(value, (bool, np.bool_))
-        or not isinstance(value, Integral)
-        or int(value) < minimum
-    ):
-        raise ValueError(f"{name} must be an integer >= {minimum}")
-    return int(value)
 
 
 def _positive_real(value, name: str) -> float:
@@ -41,17 +32,6 @@ def _nonneg_real(value, name: str) -> float:
         or float(value) < 0.0
     ):
         raise ValueError(f"{name} must be a finite nonnegative real number")
-    return float(value)
-
-
-def _half_open_corr(value, name: str) -> float:
-    if (
-        isinstance(value, (bool, np.bool_))
-        or not isinstance(value, Real)
-        or not np.isfinite(value)
-        or not 0.0 <= float(value) < 1.0
-    ):
-        raise ValueError(f"{name} must be a finite float in [0, 1)")
     return float(value)
 
 
@@ -81,13 +61,14 @@ class HighDimMulticlass(Scenario):
         separation: float = 2.6,
         corr: float = 0.75,
         noise_scale: float = 0.8,
-        **kwargs,
+        *,
+        name=None,
     ):
-        self._n_classes = _integer_min(n_classes, 3, "n_classes")
-        self.n_good = _integer_min(n_good, 1, "n_good")
-        self.n_bad = _integer_min(n_bad, 0, "n_bad")
+        self._n_classes = integer_min(n_classes, 3, "n_classes")
+        self.n_good = integer_min(n_good, 1, "n_good")
+        self.n_bad = integer_min(n_bad, 0, "n_bad")
         self.separation = _positive_real(separation, "separation")
-        self.corr = _half_open_corr(corr, "corr")
+        self.corr = half_open_corr(corr, "corr")
         self.noise_scale = _nonneg_real(noise_scale, "noise_scale")
         super().__init__(
             n_classes=self._n_classes,
@@ -96,7 +77,7 @@ class HighDimMulticlass(Scenario):
             separation=self.separation,
             corr=self.corr,
             noise_scale=self.noise_scale,
-            **kwargs,
+            name=name,
         )
 
     @property

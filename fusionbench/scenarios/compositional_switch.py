@@ -58,7 +58,9 @@ class CompositionalSwitch(Scenario):
     primary_metric = "brier"
     oracle_description = "Known conditional probability given the six anonymous scores."
 
-    def __init__(self, law="composition", role_seed=0, corner_probability=0.5, **kw):
+    def __init__(
+        self, law="composition", role_seed=0, corner_probability=0.5, *, name=None
+    ):
         if law not in LAWS:
             raise ValueError(f"law must be one of {LAWS}")
         self.law = law
@@ -67,7 +69,7 @@ class CompositionalSwitch(Scenario):
             law=law,
             role_seed=role_seed,
             corner_probability=self.corner_probability,
-            **kw,
+            name=name,
         )
         rng = np.random.default_rng(np.random.SeedSequence([role_seed, 229]))
         self.roles = tuple(map(int, rng.permutation(6)[:4]))

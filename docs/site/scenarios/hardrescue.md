@@ -78,8 +78,8 @@ for label, ds in [("Default", default_bank), ("Single-condition positives (decis
 | `decisive_fraction` | `None` | **Primary** | Target share of decisive instances within the eligible class, in [0, 1]. `None` preserves the natural conditional share. |
 | `n_detect` | `3` | **Primary** | Number of alternative latent conditions that can trigger a positive label. |
 | `positive_prevalence` | `None` | Secondary | Target prevalence of the positive class in [0, 1]. `None` preserves the natural prevalence under fair independent bits. |
-| `accuracy` | `0.88` | Secondary | Target classification accuracy of each base detector on the binary condition it observes. |
-| `rep` | `2` | Secondary | Number of independent replicate detectors assigned to each latent Boolean condition. |
+| `accuracy` | `0.88` | Secondary | Accuracy on the binary condition each detector observes, in [0.5, 1). |
+| `rep` | `2` | Secondary | Number of independent detectors per latent condition (positive integer). |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `hardrescue`

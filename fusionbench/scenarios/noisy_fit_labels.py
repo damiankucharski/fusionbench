@@ -2,35 +2,15 @@
 
 from __future__ import annotations
 
-from numbers import Integral, Real
+from numbers import Real
 from typing import ClassVar
 
 import numpy as np
 from scipy.special import expit, softmax
 
+from fusionbench.scenarios._validation import integer_min, open_unit
 from fusionbench.scenarios.base import Scenario
 from fusionbench.scenarios.calibrated import acc_to_strength, log_report_probabilities
-
-
-def _integer_min(value, minimum: int, name: str) -> int:
-    if (
-        isinstance(value, (bool, np.bool_))
-        or not isinstance(value, Integral)
-        or int(value) < minimum
-    ):
-        raise ValueError(f"{name} must be an integer >= {minimum}")
-    return int(value)
-
-
-def _open_unit(value, name: str, *, low: float = 0.0, high: float = 1.0) -> float:
-    if (
-        isinstance(value, (bool, np.bool_))
-        or not isinstance(value, Real)
-        or not np.isfinite(value)
-        or not low < float(value) < high
-    ):
-        raise ValueError(f"{name} must be a finite float in ({low}, {high})")
-    return float(value)
 
 
 def _noise_rate(value, name: str) -> float:
@@ -70,11 +50,12 @@ class NoisyFitLabels(Scenario):
         accuracy: float = 0.80,
         fit_label_noise: float = 0.20,
         test_label_noise: float = 0.0,
-        **kwargs,
+        *,
+        name=None,
     ):
-        self.n_good = _integer_min(n_good, 1, "n_good")
-        self.n_bad = _integer_min(n_bad, 0, "n_bad")
-        self.accuracy = _open_unit(accuracy, "accuracy", low=0.5, high=1.0)
+        self.n_good = integer_min(n_good, 1, "n_good")
+        self.n_bad = integer_min(n_bad, 0, "n_bad")
+        self.accuracy = open_unit(accuracy, "accuracy", low=0.5, high=1.0)
         self.fit_label_noise = _noise_rate(fit_label_noise, "fit_label_noise")
         self.test_label_noise = _noise_rate(test_label_noise, "test_label_noise")
         super().__init__(
@@ -83,7 +64,7 @@ class NoisyFitLabels(Scenario):
             accuracy=self.accuracy,
             fit_label_noise=self.fit_label_noise,
             test_label_noise=self.test_label_noise,
-            **kwargs,
+            name=name,
         )
         self.strength = float(acc_to_strength(self.accuracy))
 

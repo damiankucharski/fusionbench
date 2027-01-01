@@ -74,7 +74,7 @@ for label, ds in [("Default", default_bank), ("Stationary prevalence control (te
 | --- | --- | --- | --- |
 | `test_prevalence` | `0.1` | **Primary** | Positive class prevalence in (0, 1) on the held-out test split. |
 | `fit_prevalence` | `0.5` | **Primary** | Positive class prevalence in (0, 1) on the fitting split (also the calibration prior of the frozen base models). |
-| `accuracy` | `0.78` | **Primary** | Target classification accuracy of each base detector on the binary condition it observes. |
+| `accuracy` | `0.78` | **Primary** | Accuracy of each detector at a balanced class prior, in (0.5, 1). |
 | `k` | `6` | Secondary | Number of base models in the pool (positive integer). |
 
 ??? note "API reference & reproducibility details"

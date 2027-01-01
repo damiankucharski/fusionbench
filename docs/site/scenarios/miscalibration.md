@@ -76,7 +76,7 @@ for label, ds in [("Default", default_bank), ("No distortion (temperature_range=
 | --- | --- | --- | --- |
 | `temperature_range` | `1.0` | **Primary** | Exponent in [0, 1] applied to the evenly spaced logit multipliers on [0.5, 2.5]. Setting 0.0 removes temperature distortion. |
 | `k` | `6` | **Primary** | Number of base models in the pool (positive integer). |
-| `accuracy` | `0.78` | Secondary | Target classification accuracy of each base detector on the binary condition it observes. |
+| `accuracy` | `0.78` | Secondary | Accuracy on the binary condition each detector observes, in [0.5, 1). |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `miscalibration`

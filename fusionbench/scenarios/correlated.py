@@ -12,6 +12,12 @@ import numpy as np
 from scipy.special import softmax
 
 from fusionbench.scenarios import calibrated as cal
+from fusionbench.scenarios._validation import (
+    closed_unit,
+    detector_accuracy,
+    integer_min,
+    open_unit,
+)
 from fusionbench.scenarios.base import Scenario
 
 
@@ -26,17 +32,22 @@ class CorrelatedRedundancy(Scenario):
         n_diverse: int = 2,
         accuracy: float = 0.75,
         corr: float = 0.85,
-        **kw,
+        *,
+        name=None,
     ):
+        integer_min(n_block, 0, "n_block")
+        integer_min(n_diverse, 0, "n_diverse")
+        if not n_block and not n_diverse:
+            raise ValueError("n_block and n_diverse must specify at least one provider")
+        detector_accuracy(accuracy)
+        closed_unit(corr, "corr")
         super().__init__(
-            n_block=n_block, n_diverse=n_diverse, accuracy=accuracy, corr=corr, **kw
+            n_block=n_block,
+            n_diverse=n_diverse,
+            accuracy=accuracy,
+            corr=corr,
+            name=name,
         )
-        if not 0 <= corr <= 1:
-            raise ValueError("corr must lie in [0, 1]")
-        if n_block < 0 or n_diverse < 0 or n_block + n_diverse == 0:
-            raise ValueError(
-                "At least one provider is required and counts must be nonnegative"
-            )
         self.n_block, self.n_diverse = n_block, n_diverse
         self.accuracy, self.corr = accuracy, corr
 
@@ -50,7 +61,7 @@ class CorrelatedRedundancy(Scenario):
         ]
 
     def sample(self, n, rng):
-        s = 0.0 if self.accuracy == 0.5 else cal.acc_to_strength(self.accuracy)
+        s = cal.acc_to_strength(self.accuracy)
         w = self.corr
         y = rng.integers(0, 2, n)
         signal = (2.0 * y - 1.0) * s
@@ -95,10 +106,9 @@ class CalibratedSuppressor(Scenario):
         "Gaussian likelihood ratio of two correlated calibrated source logits"
     )
 
-    def __init__(self, corr: float = 0.85, **kw):
-        if not -1 < corr < 1:
-            raise ValueError("corr must be strictly between -1 and 1")
-        super().__init__(corr=corr, **kw)
+    def __init__(self, corr: float = 0.85, *, name=None):
+        open_unit(corr, "corr", low=-1)
+        super().__init__(corr=corr, name=name)
         self.corr = float(corr)
         self.covariance = np.array([[4.0, 2 * corr], [2 * corr, 1.0]])
 

@@ -1227,12 +1227,13 @@ def render_card_markdown(
     if scenario_id in ("saturated", "multiclass_committee"):
         descriptions["n_classes"] = "Number of target classes (integer ≥ 2)."
     if bank.task == "multiclass" and "accuracy" in params:
-        descriptions["accuracy"] = "Controls true-class logit separation; higher values increase individual model accuracy."
+        descriptions["accuracy"] = "Signal parameter in [0.5, 1). The resulting top-1 accuracy also depends on the number of classes."
     if scenario_id == "class_specialist" and "specialist_strength" in params:
         descriptions["specialist_strength"] = "Nonnegative Gaussian logit signal added by each specialist on its dedicated class when that class occurs (0.0 yields uninformative specialists)."
     if scenario_id == "high_dim_multiclass" and "separation" in params:
         descriptions["separation"] = "Positive Gaussian logit separation added to the true class by each correlated informative model."
 
+    descriptions.update(card.get("parameter_descriptions", {}))
     ordered_keys = [k for k in card.get("primary_knobs", []) if k in params] + [
         k for k in params if k not in primary and k != "name"
     ]

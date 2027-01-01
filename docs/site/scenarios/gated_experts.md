@@ -76,8 +76,8 @@ for label, ds in [("Default", default_bank), ("Weak selector (acc_select=0.55)",
 
 | Parameter | Default | Role | Effect |
 | --- | --- | --- | --- |
-| `acc_select` | `0.92` | **Primary** | Target accuracy of the routing model identifying the active latent region. |
-| `acc_expert` | `0.9` | **Primary** | Target accuracy of each specialist inside its own active region. |
+| `acc_select` | `0.92` | **Primary** | Target accuracy of the routing model identifying the active latent region, in [0.5, 1). |
+| `acc_expert` | `0.9` | **Primary** | Target accuracy of each specialist inside its own active region, in [0.5, 1). |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `gated_experts`

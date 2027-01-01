@@ -28,6 +28,8 @@ from statistics import NormalDist
 import numpy as np
 from scipy.special import erfcx, expit
 
+from fusionbench.scenarios._validation import closed_unit, detector_accuracy
+
 _NORM = NormalDist()
 DETECTOR_FLOOR = 1e-6
 
@@ -54,8 +56,7 @@ def logit(p: np.ndarray, eps: float = 1e-6) -> np.ndarray:
 
 def acc_to_strength(accuracy: float) -> float:
     """Signal strength ``s`` giving a calibrated binary model of this accuracy."""
-    accuracy = float(np.clip(accuracy, 0.5 + 1e-6, 1 - 1e-9))
-    return _NORM.inv_cdf(accuracy)
+    return _NORM.inv_cdf(detector_accuracy(accuracy))
 
 
 def to_binary_proba(p1: np.ndarray) -> np.ndarray:
@@ -82,11 +83,11 @@ def binary_calibrated(
     Where ``active`` is False the model *defers* (outputs ~0.5), modelling a
     specialist that is competent only on its region of expertise.
     """
-    s = 0.0 if accuracy == 0.5 else acc_to_strength(accuracy)
+    s = acc_to_strength(accuracy)
     n = y.shape[0]
     indep = rng.standard_normal(n)
-    if shared_noise is not None and shared_weight > 0.0:
-        w = float(np.clip(shared_weight, 0.0, 1.0))
+    w = closed_unit(shared_weight, "shared_weight")
+    if shared_noise is not None and w > 0.0:
         noise = np.sqrt(1.0 - w) * indep + np.sqrt(w) * shared_noise
     else:
         noise = indep
@@ -122,7 +123,7 @@ def mc_strength(accuracy: float, n_classes: int) -> float:
     The achieved top-1 probability also depends on the number of competitors.
     A single provider's posterior is softmax(s * logits), where s is this boost.
     """
-    base = acc_to_strength(min(accuracy, 0.999))
+    base = acc_to_strength(accuracy)
     return base * (1.0 + 0.35 * np.log(max(n_classes, 2)))
 
 
@@ -146,8 +147,8 @@ def multiclass_calibrated(
     n = y.shape[0]
     s = mc_strength(accuracy, n_classes)
     indep = rng.standard_normal((n, n_classes))
-    if shared_noise is not None and shared_weight > 0.0:
-        w = float(np.clip(shared_weight, 0.0, 1.0))
+    w = closed_unit(shared_weight, "shared_weight")
+    if shared_noise is not None and w > 0.0:
         noise = np.sqrt(1.0 - w) * indep + np.sqrt(w) * shared_noise
     else:
         noise = indep
@@ -250,7 +251,7 @@ def multiclass_gaussian_oracle(
     """
     preds = np.asarray(preds, dtype=np.float64)
     _, k, classes = preds.shape
-    rho = float(np.clip(shared_weight, 0.0, 1.0))
+    rho = closed_unit(shared_weight, "shared_weight")
     strength = mc_strength(accuracy, classes) / (1 + (k - 1) * rho)
     weights = np.full(k, strength)
     return multiclass_independent_oracle(
@@ -265,4 +266,6 @@ def recover_t(p1: np.ndarray, accuracy: float) -> np.ndarray:
     limit this returns the threshold, not the original latent observation.
     """
     s = acc_to_strength(accuracy)
+    if s == 0:
+        raise ValueError("A chance detector has no recoverable measurement")
     return logit(p1) / (2.0 * s)

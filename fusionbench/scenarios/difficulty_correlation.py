@@ -2,57 +2,19 @@
 
 from __future__ import annotations
 
-from numbers import Integral, Real
 from typing import ClassVar
 
 import numpy as np
 from scipy.special import expit
 
+from fusionbench.scenarios._validation import (
+    closed_unit,
+    half_open_corr,
+    integer_min,
+    open_unit,
+)
 from fusionbench.scenarios.base import Scenario
 from fusionbench.scenarios.calibrated import acc_to_strength
-
-
-def _closed_unit(value, name: str) -> float:
-    if (
-        isinstance(value, (bool, np.bool_))
-        or not isinstance(value, Real)
-        or not np.isfinite(value)
-        or not 0.0 <= float(value) <= 1.0
-    ):
-        raise ValueError(f"{name} must be a finite float in [0, 1]")
-    return float(value)
-
-
-def _open_unit(value, name: str, *, low: float = 0.0, high: float = 1.0) -> float:
-    if (
-        isinstance(value, (bool, np.bool_))
-        or not isinstance(value, Real)
-        or not np.isfinite(value)
-        or not low < float(value) < high
-    ):
-        raise ValueError(f"{name} must be a finite float in ({low}, {high})")
-    return float(value)
-
-
-def _half_open_corr(value, name: str) -> float:
-    if (
-        isinstance(value, (bool, np.bool_))
-        or not isinstance(value, Real)
-        or not np.isfinite(value)
-        or not 0.0 <= float(value) < 1.0
-    ):
-        raise ValueError(f"{name} must be a finite float in [0, 1)")
-    return float(value)
-
-
-def _integer_min(value, minimum: int, name: str) -> int:
-    if (
-        isinstance(value, (bool, np.bool_))
-        or not isinstance(value, Integral)
-        or int(value) < minimum
-    ):
-        raise ValueError(f"{name} must be an integer >= {minimum}")
-    return int(value)
 
 
 class DifficultyCorrelation(Scenario):
@@ -80,24 +42,25 @@ class DifficultyCorrelation(Scenario):
         easy_accuracy: float = 0.85,
         hard_accuracy: float = 0.65,
         hard_corr: float = 0.92,
-        **kwargs,
+        *,
+        name=None,
     ):
-        self.k = _integer_min(k, 2, "k")
-        self.hard_fraction = _closed_unit(hard_fraction, "hard_fraction")
-        self.easy_accuracy = _open_unit(
+        self.k = integer_min(k, 2, "k")
+        self.hard_fraction = closed_unit(hard_fraction, "hard_fraction")
+        self.easy_accuracy = open_unit(
             easy_accuracy, "easy_accuracy", low=0.5, high=1.0
         )
-        self.hard_accuracy = _open_unit(
+        self.hard_accuracy = open_unit(
             hard_accuracy, "hard_accuracy", low=0.5, high=1.0
         )
-        self.hard_corr = _half_open_corr(hard_corr, "hard_corr")
+        self.hard_corr = half_open_corr(hard_corr, "hard_corr")
         super().__init__(
             k=self.k,
             hard_fraction=self.hard_fraction,
             easy_accuracy=self.easy_accuracy,
             hard_accuracy=self.hard_accuracy,
             hard_corr=self.hard_corr,
-            **kwargs,
+            name=name,
         )
         self.easy_strength = float(acc_to_strength(self.easy_accuracy))
         self.hard_strength = float(acc_to_strength(self.hard_accuracy))

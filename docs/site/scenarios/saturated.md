@@ -13,7 +13,7 @@ The six models share 95% of the noise variance in each class logit. With the def
 
 ## Generative Model & Bayes Oracle
 
-Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$, let $\mathbf{e}_Y \in \{0, 1\}^C$ be the one-hot basis vector for class $Y$, and define the monotone signal strength scale $s = \Phi^{-1}(\operatorname{clip}(\text{accuracy}, 0.500001, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$. Draw a shared noise vector $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise vectors $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ (where $I_C$ is the $C \times C$ identity matrix), combined with shared variance weight $\rho = \text{corr}$:
+Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$, let $\mathbf{e}_Y \in \{0, 1\}^C$ be the one-hot basis vector for class $Y$, and define the monotone signal strength scale $s = \Phi^{-1}(\text{accuracy})\,(1 + 0.35\ln(\max(C, 2)))$. Draw a shared noise vector $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise vectors $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ (where $I_C$ is the $C \times C$ identity matrix), combined with shared variance weight $\rho = \text{corr}$:
 
 $$
 \mathbf{z}_m = s\,\mathbf{e}_Y + \sqrt{\rho}\,\boldsymbol{\eta} + \sqrt{1-\rho}\,\boldsymbol{\varepsilon}_m,
@@ -73,10 +73,10 @@ for label, ds in [("Default", default_bank), ("Low shared noise (corr=0.2)", var
 
 | Parameter | Default | Role | Effect |
 | --- | --- | --- | --- |
-| `corr` | `0.95` | **Primary** | Correlation of Gaussian logit noise within each class. Setting 0.0 removes shared noise. |
+| `corr` | `0.95` | **Primary** | Correlation of Gaussian logit noise in [0, 1]. At 0 the noise is independent, at 1 it is shared completely. |
 | `k` | `6` | **Primary** | Number of base models in the pool (positive integer). |
 | `n_classes` | `4` | Secondary | Number of target classes (integer ≥ 2). |
-| `accuracy` | `0.95` | Secondary | Controls true-class logit separation; higher values increase individual model accuracy. |
+| `accuracy` | `0.95` | Secondary | Signal parameter in [0.5, 1). The resulting top-1 accuracy also depends on the number of classes. |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `saturated`

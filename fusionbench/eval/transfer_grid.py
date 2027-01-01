@@ -6,9 +6,9 @@ from operator import index
 import numpy as np
 from scipy.special import softmax
 
-from fusionbench.scenarios.base import Scenario
 from fusionbench.scenarios.blocks import SHIFTS, default_target_shift, draw_block  # noqa: F401 (public historical shift catalog)
-from fusionbench.scenarios.registry import SCENARIOS
+from fusionbench.scenarios.registry import _configured_scenario
+from fusionbench.types import _check_probabilities
 
 SOURCE_NOISE = (0.0, 0.15, 0.30)
 SEVERITIES = (0.25, 0.50, 1.0)
@@ -27,14 +27,6 @@ STREAMS = {
     "log_jitter": 13,
     "validation_annotation_noise": 14,
 }
-
-
-def _constructor(name):
-    if isinstance(name, str):
-        return SCENARIOS[name]
-    if isinstance(name, type) and issubclass(name, Scenario):
-        return name
-    raise TypeError("name must be a registered scenario key or a Scenario subclass")
 
 
 def _indices(labels, n_classes):
@@ -73,7 +65,7 @@ def development(name, seed, n, q=0.0, *, scenario_kwargs=None):
     """
     if n < 1:
         raise ValueError("Development requires at least one row")
-    scenario = _constructor(name)(**(scenario_kwargs or {}))
+    scenario = _configured_scenario(name, scenario_kwargs or {})
     x, y, _ = draw_block(scenario, seed, STREAMS["development"], n)
     return x, noisy_labels(y, scenario.n_classes, seed, q)
 
@@ -83,16 +75,9 @@ def brier(predictions, labels):
     p = np.asarray(predictions, dtype=float)
     if p.ndim != 2 or len(p) == 0 or p.shape[1] < 2 or len(p) != len(labels):
         raise ValueError("Expected one full-class probability vector per test label")
-    _check_probabilities(p)
+    _check_probabilities("predictions", p, p.shape)
     y = _indices(labels, p.shape[1])
     return float(np.square(p - np.eye(p.shape[1])[y]).sum(1).mean())
-
-
-def _check_probabilities(p):
-    if not np.all((p >= 0) & (p <= 1)) or not np.allclose(
-        p.sum(axis=-1), 1, rtol=0, atol=1e-6
-    ):
-        raise ValueError("Supply finite probabilities in [0, 1] summing to one")
 
 
 def _grid(modes, severities, allowed):
@@ -138,7 +123,7 @@ def iter_input_stresses(predictions, seed, *, severities=SEVERITIES, modes=INPUT
     p = np.asarray(predictions)
     if p.ndim != 3 or min(p.shape[:2]) < 1 or p.shape[2] < 2:
         raise ValueError("Expected nonempty row-by-provider-by-class probabilities")
-    _check_probabilities(p)
+    _check_probabilities("predictions", p, p.shape)
     if not levels:
         return
     for mode in modes:
@@ -188,9 +173,8 @@ def iter_test_conditions(
     if n < 1:
         raise ValueError("Test conditions require at least one row")
     modes, levels = _grid(modes, severities, MODES)
-    ctor = _constructor(name)
     kwargs = dict(scenario_kwargs or {})
-    scenario = ctor(**kwargs)
+    scenario = _configured_scenario(name, kwargs)
     clean, labels, _ = draw_block(scenario, seed, STREAMS["clean_test"], n)
     yield "clean", 0.0, clean, labels
     if not levels:
@@ -203,11 +187,8 @@ def iter_test_conditions(
                 yield mode, s, x, labels
             continue
 
-        registry_key = (
-            name
-            if isinstance(name, str)
-            else next((k for k, v in SCENARIOS.items() if v is ctor), None)
-        )
+        metadata = scenario._registry_metadata
+        registry_key = metadata["scenario_id"] if metadata else None
         shift = (
             default_target_shift(registry_key)
             if canonical_shift is None
@@ -217,7 +198,7 @@ def iter_test_conditions(
             continue
         if not isinstance(shift, Mapping):
             raise TypeError("canonical_shift must be a mapping of constructor options")
-        shifted = ctor(**{**kwargs, **shift})
+        shifted = _configured_scenario(name, {**kwargs, **shift})
         if (
             shifted.model_ids() != scenario.model_ids()
             or shifted.n_classes != scenario.n_classes

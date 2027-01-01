@@ -67,9 +67,9 @@ for label, ds in [("Default", default_bank), ("Compact pool of 10 models (n_bad=
 
 | Parameter | Default | Role | Effect |
 | --- | --- | --- | --- |
-| `n_bad` | `97` | **Primary** | Number of uninformative noise models concentrated near 0.5. |
-| `n_good` | `3` | **Primary** | Number of informative base models observing the target label. |
-| `accuracy` | `0.8` | Secondary | Target classification accuracy of each base detector on the binary condition it observes. |
+| `n_bad` | `97` | **Primary** | Number of independent noise models (integer ≥ 0). |
+| `n_good` | `3` | **Primary** | Number of informative models (integer ≥ 0). The sum of `n_good` and `n_bad` must be positive. |
+| `accuracy` | `0.8` | Secondary | Accuracy on the binary condition each detector observes, in [0.5, 1). |
 
 ??? note "API reference & reproducibility details"
     - **Scenario ID:** `needle`

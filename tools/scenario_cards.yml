@@ -3,29 +3,29 @@
 
 parameters:
   name: Optional custom identifier for the generated dataset.
-  accuracy: Target classification accuracy of each base detector on the binary condition it observes.
+  accuracy: Accuracy on the binary condition each detector observes, in [0.5, 1).
   k: Number of base models in the pool (positive integer).
   n_classes: Number of target classes (integer ≥ 3).
-  corr: Correlation of Gaussian logit noise within each class. Setting 0.0 removes shared noise.
-  correlation: Pairwise noise correlation within each class among the six stable models.
-  n_good: Number of informative base models observing the target label.
-  n_bad: Number of uninformative noise models concentrated near 0.5.
-  n_block: Number of base models belonging to the correlated block.
-  n_diverse: Number of independent base models outside the correlated block.
-  fault_rate: Probability that the unstable sensor reverses the sign of its evidence on a given instance.
-  rep: Number of independent replicate detectors assigned to each latent Boolean condition.
+  corr: Correlation of Gaussian logit noise in [0, 1]. At 0 the noise is independent, at 1 it is shared completely.
+  correlation: Pairwise noise correlation among the six stable models, in [0, 1).
+  n_good: Number of informative models (integer ≥ 1).
+  n_bad: Number of independent noise models (integer ≥ 0).
+  n_block: Size of the correlated block (integer ≥ 0). At least one model must remain in the full pool.
+  n_diverse: Number of independent models outside the block (integer ≥ 0).
+  fault_rate: Probability in [0, 1] that the unstable sensor reverses the sign of its evidence.
+  rep: Number of independent detectors per latent condition (positive integer).
   positive_prevalence: Target prevalence of the positive class in [0, 1]. `None` preserves the natural prevalence under fair independent bits.
   decisive_fraction: Target share of decisive instances within the eligible class, in [0, 1]. `None` preserves the natural conditional share.
-  acc_detect: Target accuracy of each presence detector.
-  acc_veto: Target accuracy of each safety detector.
+  acc_detect: Target accuracy of each presence detector, in [0.5, 1).
+  acc_veto: Target accuracy of each safety detector, in [0.5, 1).
   n_detect: Number of alternative latent conditions that can trigger a positive label.
   m: Number of latent conditions required simultaneously by the conjunction.
   second_accuracy: Target accuracy of detectors for the second XOR bit in [0.5, 1). `None` matches `accuracy`.
-  acc_core: Target accuracy of detectors observing the core condition.
-  acc_rescue: Target accuracy of detectors observing the rescue condition.
-  acc_safe: Target accuracy of detectors observing the safety condition.
-  acc_select: Target accuracy of the routing model identifying the active latent region.
-  acc_expert: Target accuracy of each specialist inside its own active region.
+  acc_core: Target accuracy of detectors observing the core condition, in [0.5, 1).
+  acc_rescue: Target accuracy of detectors observing the rescue condition, in [0.5, 1).
+  acc_safe: Target accuracy of detectors observing the safety condition, in [0.5, 1).
+  acc_select: Target accuracy of the routing model identifying the active latent region, in [0.5, 1).
+  acc_expert: Target accuracy of each specialist inside its own active region, in [0.5, 1).
   mixing: Interpolation weight in [0, 1] between the pure switch rule (0.0) and an additive logit control (1.0).
   role_seed: Seed governing the anonymous assignment of columns to active roles, independent of the data sampling seed.
   material_fraction: Target share of instances where the two active operands differ by at least 0.25, in [0, 1]. `None` uses the uniform grid.
@@ -121,7 +121,7 @@ scenarios:
       \ell_s(\epsilon)=-\ell_s(1-\epsilon).
       $$
 
-      Here $\Phi$ is the standard normal CDF. A chance detector ($s=0$) reports 0.5 and contributes zero evidence. For other settings the generator bounds the argument of $\Phi^{-1}$ to $[0.500001,1-10^{-9}]$. Conditional independence gives
+      Here $\Phi$ is the standard normal CDF. A chance detector ($s=0$) reports 0.5 and contributes zero evidence. Choose $0.5 \leq \text{accuracy} < 1$ so the signal strength is nonnegative and finite. Conditional independence gives
 
       $$
       q^\star(\mathbf p)=\sigma\!\left(\sum_{m=1}^K \ell_s(p_m)\right).
@@ -177,7 +177,7 @@ scenarios:
     challenge: |
       Each model observes a noisy version of the same class signal. At the defaults, `accuracy=0.60` specifies a logit boost that gives 30.39% expected top-1 accuracy for one model across five classes. Combining eight independent models raises the expected Bayes accuracy to 53.30%.
     model: |
-      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ and define the monotone signal strength scale $s = \Phi^{-1}(\operatorname{clip}(\text{accuracy}, 0.500001, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$, where $\Phi^{-1}$ is the inverse standard normal CDF. For each model $m \in \{1,\dots,K\}$ and class $c \in \{0,\dots,C-1\}$, form noisy logits using the indicator $\mathbb{1}[c = Y]$ and apply softmax:
+      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$ and define the monotone signal strength scale $s = \Phi^{-1}(\text{accuracy})\,(1 + 0.35\ln(\max(C, 2)))$, where $\Phi^{-1}$ is the inverse standard normal CDF. For each model $m \in \{1,\dots,K\}$ and class $c \in \{0,\dots,C-1\}$, form noisy logits using the indicator $\mathbb{1}[c = Y]$ and apply softmax:
 
       $$
       z_{m,c} = s\,\mathbb{1}[c = Y] + \varepsilon_{m,c}, \quad \varepsilon_{m,c} \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1),
@@ -206,6 +206,9 @@ scenarios:
       xlabel: "Pool size (k)"
 
   threshold_asymmetry:
+    parameter_descriptions:
+      k: Number of models with distinct decision biases (integer ≥ 2).
+      accuracy: Accuracy before adding the bias, in (0.5, 1).
     title: Threshold Asymmetry
     subtitle: Equal skill binary models operating at distinct precision and recall points under class imbalance.
     challenge: >
@@ -249,6 +252,8 @@ scenarios:
   # 2. POOL SELECTION
   # =========================================================================
   deadweight:
+    parameter_descriptions:
+      n_good: Number of informative models (integer ≥ 0). The sum of `n_good` and `n_bad` must be positive.
     title: Deadweight Noise
     subtitle: Informative classifiers diluted by noise models independent of the label and centred near 0.5.
     challenge: |
@@ -281,6 +286,8 @@ scenarios:
       xlabel: "Number of uninformative models (n_bad)"
 
   needle:
+    parameter_descriptions:
+      n_good: Number of informative models (integer ≥ 0). The sum of `n_good` and `n_bad` must be positive.
     title: Needle in a Haystack
     subtitle: Three informative classifiers buried inside 97 noise distractors.
     challenge: |
@@ -388,6 +395,8 @@ scenarios:
       xlabel: "Specialization weight on model 0"
 
   high_dim_multiclass:
+    parameter_descriptions:
+      corr: Correlation of informative models’ Gaussian logit noise in [0, 1).
     title: High Dimensional Multiclass
     subtitle: Nine class pool pairing correlated competent models with noise distractors, where dense stacking memorises finite fitting splits.
     challenge: >
@@ -429,7 +438,7 @@ scenarios:
     challenge: |
       The six models share 95% of the noise variance in each class logit. With the default four classes and `accuracy=0.95`, one model has 89.88% expected top-1 accuracy. The Bayes decision using all six reaches 90.59%. A method can therefore improve its probability estimates while gaining little in classification accuracy.
     model: |
-      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$, let $\mathbf{e}_Y \in \{0, 1\}^C$ be the one-hot basis vector for class $Y$, and define the monotone signal strength scale $s = \Phi^{-1}(\operatorname{clip}(\text{accuracy}, 0.500001, 0.999))\,(1 + 0.35\ln(\max(C, 2)))$. Draw a shared noise vector $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise vectors $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ (where $I_C$ is the $C \times C$ identity matrix), combined with shared variance weight $\rho = \text{corr}$:
+      Draw $Y \sim \operatorname{Uniform}\{0,\dots,C-1\}$, let $\mathbf{e}_Y \in \{0, 1\}^C$ be the one-hot basis vector for class $Y$, and define the monotone signal strength scale $s = \Phi^{-1}(\text{accuracy})\,(1 + 0.35\ln(\max(C, 2)))$. Draw a shared noise vector $\boldsymbol{\eta} \sim \mathcal{N}(\mathbf{0}, I_C)$ and private noise vectors $\boldsymbol{\varepsilon}_m \sim \mathcal{N}(\mathbf{0}, I_C)$ (where $I_C$ is the $C \times C$ identity matrix), combined with shared variance weight $\rho = \text{corr}$:
 
       $$
       \mathbf{z}_m = s\,\mathbf{e}_Y + \sqrt{\rho}\,\boldsymbol{\eta} + \sqrt{1-\rho}\,\boldsymbol{\varepsilon}_m,
@@ -499,6 +508,8 @@ scenarios:
       xlabel: "Error correlation within the block (corr)"
 
   calibrated_suppressor:
+    parameter_descriptions:
+      corr: Within-class noise correlation in (−1, 1). The weaker model receives a negative coefficient above 0.5.
     title: Calibrated Suppressor
     subtitle: Two individually calibrated models where strong noise correlation makes the optimal joint weight negative.
     challenge: >
@@ -1214,6 +1225,8 @@ scenarios:
       xlabel: "Test shortcut activity (shortcut_test)"
 
   prior_shift:
+    parameter_descriptions:
+      accuracy: Accuracy of each detector at a balanced class prior, in (0.5, 1).
     title: Prior Shift
     subtitle: Pure label shift where class conditional base model outputs stay invariant while positive prevalence drops from 50% to 10%.
     challenge: >
@@ -1253,6 +1266,8 @@ scenarios:
       xlabel: "Held-out positive prevalence (test_prevalence)"
 
   noisy_fit_labels:
+    parameter_descriptions:
+      accuracy: Accuracy of informative models against the clean label, in (0.5, 1).
     title: Noisy Fitting Labels
     subtitle: Four informative binary models mixed with twelve distractors under 20% fitting label corruption and clean test evaluation.
     challenge: >

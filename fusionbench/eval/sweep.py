@@ -106,12 +106,18 @@ def optimism_sweep(
     scenario, methods, *, deltas, n_per_split=50_000, seed=0
 ) -> pd.DataFrame:
     """Vary validation optimism (verification gap); test split stays clean."""
+    from fusionbench.scenarios._validation import closed_unit
+
+    deltas = [closed_unit(delta, "delta") for delta in deltas]
+    if not deltas:
+        raise ValueError("Provide at least one optimism delta")
     ds = scenario.build(n_per_split=n_per_split, seed=seed)
     frames = []
     for delta in deltas:
         dd = add_optimism(ds, delta_max=delta, seed=seed) if delta > 0 else ds
         df = evaluate_dataset(dd, methods)
         df["optimism"] = delta
+        df["data_seed"] = int(seed)
         frames.append(df)
     return pd.concat(frames, ignore_index=True)
 
@@ -119,19 +125,28 @@ def optimism_sweep(
 def competence_sweep(
     scenario_cls, methods, *, accuracies, n_per_split=50_000, seed=0, **fixed_knobs
 ) -> pd.DataFrame:
+    """Vary a scenario's accuracy control on paired draws.
+
+    Accepts a registered ID or a Scenario subclass. Check the full grid before
+    fitting so an unsupported control cannot silently produce a flat curve.
+    """
+    from fusionbench.scenarios.registry import _configured_scenario
+
+    if "accuracy" in fixed_knobs:
+        raise ValueError("Set the accuracy grid with accuracies")
+    grid = [
+        (acc, _configured_scenario(scenario_cls, {**fixed_knobs, "accuracy": acc}))
+        for acc in accuracies
+    ]
+    if not grid:
+        raise ValueError("Provide at least one accuracy")
     frames = []
-    for acc in accuracies:
-        try:
-            scenario = scenario_cls(accuracy=acc, **fixed_knobs)
-        except TypeError:
-            raise SystemExit(
-                f"{scenario_cls.__name__} has no 'accuracy' knob; competence sweep "
-                "unsupported for this scenario."
-            )
+    for acc, scenario in grid:
         df = evaluate_dataset(
             scenario.build(n_per_split=n_per_split, seed=seed), methods
         )
         df["accuracy"] = acc
+        df["data_seed"] = int(seed)
         frames.append(df)
     return pd.concat(frames, ignore_index=True)
 
