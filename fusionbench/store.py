@@ -25,7 +25,7 @@ from threading import RLock
 import numpy as np
 
 from fusionbench.eval.metrics import METRIC_NAMES
-from fusionbench.types import Dataset, _numpy_json
+from fusionbench.types import Dataset, _check_probabilities, _numpy_json
 
 try:
     import fcntl
@@ -73,32 +73,44 @@ def _metadata(ds):
         raise ValueError(
             "Dataset metadata must be a mapping with a known primary metric"
         )
-    return json.dumps(
-        {
-            "name": ds.name,
-            "task": ds.task,
-            "n_classes": ds.n_classes,
-            "model_ids": ds.model_ids,
-            "oracle_description": ds.oracle_description,
-            "expected_winners": ds.expected_winners,
-            "has_oracle": ds.test_oracle is not None,
-            "n_fit": len(ds.fit_y),
-            "n_test": len(ds.test_y),
-            "format": "npy",
-            "knobs": ds.meta,
-        },
-        indent=2,
-        allow_nan=False,
-        default=_numpy_json,
-    )
+    metadata = {
+        "name": ds.name,
+        "task": ds.task,
+        "n_classes": ds.n_classes,
+        "model_ids": ds.model_ids,
+        "oracle_description": ds.oracle_description,
+        "expected_winners": ds.expected_winners,
+        "has_oracle": ds.test_oracle is not None,
+        "n_fit": len(ds.fit_y),
+        "n_test": len(ds.test_y),
+        "format": "npy",
+        "knobs": ds.meta,
+    }
+    # A common flag covers both splits in the packaged reference banks.
+    # Interventions such as fit-label noise can remove only one reference.
+    if (ds.fit_oracle is not None) != metadata["has_oracle"]:
+        metadata["has_fit_oracle"] = ds.fit_oracle is not None
+    return json.dumps(metadata, indent=2, allow_nan=False, default=_numpy_json)
 
 
-def save_dataset(ds: Dataset, root: str | Path) -> Path:
+def _save_probabilities(path: Path, values: np.ndarray) -> None:
+    stored = values.astype(np.float32, copy=False)
+    if stored is not values:
+        # Even a valid float64 row at the tolerance boundary can round out of
+        # range on disk. Reject it in staging before publishing the bank.
+        _check_probabilities(str(path), stored, values.shape)
+    np.save(path, stored)
+
+
+def save_dataset(ds: Dataset, root: str | Path, *, overwrite: bool = False) -> Path:
     """Write the complete bank under root/name and return that directory.
 
+    An existing destination raises FileExistsError unless overwrite=True.
     Array conversion and serialization finish in a staging directory before
     updating any published files. Replacing a bank keeps unrelated sidecars.
     """
+    if not isinstance(overwrite, bool):
+        raise TypeError("overwrite must be a boolean")
     ds.validate()
     if not all(_file_name(part) for part in (ds.name, *ds.model_ids)):
         raise ValueError("Dataset and provider names must be single file names")
@@ -114,22 +126,21 @@ def save_dataset(ds: Dataset, root: str | Path) -> Path:
             preds, y = getattr(ds, split + "_preds"), getattr(ds, split + "_y")
             np.save(staged / "gt" / f"{split}.npy", y.astype(np.int64, copy=False))
             for k, name in enumerate(ds.model_ids):
-                np.save(
-                    staged / split / f"{name}.npy",
-                    preds[:, k, :].astype(np.float32, copy=False),
-                )
+                _save_probabilities(staged / split / f"{name}.npy", preds[:, k, :])
             oracle = getattr(ds, split + "_oracle")
             if oracle is not None:
-                np.save(
-                    staged / "oracle" / f"{split}.npy",
-                    oracle.astype(np.float32, copy=False),
-                )
+                _save_probabilities(staged / "oracle" / f"{split}.npy", oracle)
         (staged / "meta.json").write_text(metadata, encoding="utf-8")
         with _directory_lock(base.parent, writing=True):
             if not base.exists():
                 staged.rename(base)
-            else:
+            elif overwrite:
                 _replace_files(staged, base, Path(tmp) / "old")
+            else:
+                raise FileExistsError(
+                    f"{base} already exists. Use a separate directory or set "
+                    "overwrite=True to replace the saved dataset."
+                )
     return base
 
 
@@ -220,18 +231,8 @@ def _read_dataset_dir(base: Path | zipfile.Path) -> Dataset:
     def probabilities(file, n):
         with file.open("rb") as stream:
             p = np.load(stream, allow_pickle=False)
-        if (
-            p.shape != (n, classes)
-            or p.dtype.kind not in "fiu"
-            or not np.isfinite(p).all()
-            or p.min() < 0
-            or p.max() > 1
-            or not np.allclose(p.sum(axis=1), 1, atol=1e-5, rtol=0)
-        ):
-            location = file.at if isinstance(file, zipfile.Path) else file
-            raise ValueError(
-                f"{location}: expected finite probabilities [N, {classes}] with rows summing to 1"
-            )
+        location = file.at if isinstance(file, zipfile.Path) else str(file)
+        _check_probabilities(location, p, (n, classes))
         return p
 
     labels = {}
@@ -261,7 +262,13 @@ def _read_dataset_dir(base: Path | zipfile.Path) -> Dataset:
 
     def oracle(split: str) -> np.ndarray | None:
         path = base / "oracle" / f"{split}.npy"
-        return probabilities(path, len(labels[split])) if path.exists() else None
+        present = path.is_file()
+        declared = meta.get("has_oracle", present)
+        if split == "fit":
+            declared = meta.get("has_fit_oracle", declared)
+        if declared is not present:
+            raise ValueError(f"oracle/{split}.npy presence disagrees with meta.json")
+        return probabilities(path, len(labels[split])) if present else None
 
     return Dataset(
         name=meta["name"],

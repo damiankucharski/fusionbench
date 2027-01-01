@@ -37,7 +37,9 @@ def _check_probabilities(name: str, values: np.ndarray, shape: tuple[int, ...]) 
     # Reductions check large or strided tensors without copying their contents.
     if values.dtype.kind not in "fiu" or not (values.min() >= 0 and values.max() <= 1):
         raise ValueError(f"{name} must contain finite, real probabilities in [0, 1]")
-    sums = values.sum(axis=-1)
+    # A float16 reduction can round a non-unit sum to exactly one. Use the
+    # same precision to validate in-memory and persisted probability vectors.
+    sums = values.sum(axis=-1, dtype=np.float64)
     if max(abs(float(sums.min()) - 1), abs(float(sums.max()) - 1)) > 1e-5:
         raise ValueError(
             f"{name} probabilities must sum to 1 over classes (tolerance 1e-5)"

@@ -1,7 +1,18 @@
 import numpy as np
 import pytest
 
+from fusionbench import evaluate_dataset, generate_dataset
 from fusionbench.interventions import duplicate_provider, paired_pool_sizes
+
+
+@pytest.mark.parametrize("scenario", ["committee", "needle"])
+def test_clones_keep_reported_oracle_support(scenario):
+    original = generate_dataset(scenario, n_per_split=32)
+    cloned = duplicate_provider(duplicate_provider(original, copies=10))
+    expected = original.meta.get("oracle_n_models", original.n_models)
+    result = evaluate_dataset(cloned, methods=[])
+    assert result.n_models_used.item() == expected
+    assert result.n_models_total.item() == original.n_models + 11
 
 
 @pytest.mark.parametrize(

@@ -37,7 +37,7 @@ assert bank.fit_preds.shape == (512, 6, 2)
 print(bank.meta["effective_parameters"])
 ```
 
-At a fixed package version, `(scenario_id, parameters, n_per_split, seed)` determines both splits identically. Stationary scenarios sample `fit` and `test` independently from the same distribution; shift scenarios (such as `environment_shortcut`, `cloned_shortcut`, and `rare_shortcut_noise`) configure distinct fit and test distributions. Many generators pair underlying random streams across intervention values at the same seed so that controlled comparisons share identical latent instances.
+For a fixed generator revision and numerical environment, `(scenario_id, parameters, n_per_split, seed)` determines both splits. During development, record the exact revision alongside the package version. Stationary scenarios sample `fit` and `test` independently from the same distribution; shift scenarios (such as `environment_shortcut`, `cloned_shortcut`, and `rare_shortcut_noise`) configure distinct fit and test distributions. Many generators pair underlying random streams across intervention values at the same seed so that controlled comparisons share identical latent instances.
 
 ## Loading Packaged Offline References
 
@@ -72,6 +72,10 @@ with TemporaryDirectory() as directory:
     np.testing.assert_array_equal(restored.test_y, bank.test_y)
     np.testing.assert_array_equal(restored.test_preds, bank.test_preds.astype(np.float32))
 ```
+
+The destination is `directory / bank.name`. Two seeds or two profiles can produce the same name. Give each run its own directory, for example `root / profile / str(seed)`. Saving to an existing bank raises `FileExistsError`. To replace that bank intentionally, pass `overwrite=True` to `save_dataset` or `--overwrite` to `fusionbench generate`.
+
+The loader checks the declared reference files for both splits. For example, a dataset with noisy fit labels may retain only the test reference. Older local files with different reference availability on the two splits may need to be regenerated. Probabilities must be finite and in [0, 1], with row sums within `1e-5` of one before and after conversion to `float32`. If your models produce low-precision output, check the row sums in higher precision before constructing a dataset.
 
 ## Wrapping Predictions from Real Base Models
 

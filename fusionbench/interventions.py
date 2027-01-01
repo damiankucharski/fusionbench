@@ -29,6 +29,9 @@ def duplicate_provider(dataset, provider=0, copies=1):
             ids.append(candidate)
         suffix += 1
     meta = deepcopy(dataset.meta)
+    if dataset.test_oracle is not None or dataset.fit_oracle is not None:
+        # An exact copy adds no information to the original posterior.
+        meta.setdefault("oracle_n_models", dataset.n_models)
     meta.setdefault("interventions", []).append(
         {"operation": "duplicate_provider", "provider": provider, "copies": copies}
     )

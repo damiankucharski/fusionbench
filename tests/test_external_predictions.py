@@ -59,7 +59,7 @@ def test_overwrite_removes_obsolete_oracle(tmp_path):
     ds.test_oracle = ds.test_preds[:, 0, :]
     folder = save_dataset(ds, tmp_path)
     ds.test_oracle = None
-    save_dataset(ds, tmp_path)
+    save_dataset(ds, tmp_path, overwrite=True)
     assert load_dataset(folder).test_oracle is None
 
 

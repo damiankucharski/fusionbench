@@ -127,7 +127,7 @@ def cmd_generate(args):
 
     for sc in _scenarios(_weights(args), args.param):
         ds = sc.build(n_per_split=args.n, seed=args.seed)
-        path = save_dataset(ds, args.out)
+        path = save_dataset(ds, args.out, overwrite=args.overwrite)
         print(f"wrote {path}")
 
 
@@ -354,6 +354,11 @@ def main(argv=None):
 
     g = sub.add_parser("generate")
     g.add_argument("--out", default="data")
+    g.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="replace an existing dataset of the same name",
+    )
     g.add_argument("--n", type=int, default=50_000)
     g.add_argument("--seed", type=int, default=0)
     _filters(g)
@@ -428,7 +433,12 @@ def main(argv=None):
     grid.set_defaults(func=cmd_transfer_grid)
 
     args = p.parse_args(argv)
-    args.func(args)
+    try:
+        args.func(args)
+    except FileExistsError as exc:
+        raise SystemExit(f"{exc} Use --overwrite for intentional replacement.") from exc
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
 
 
 if __name__ == "__main__":
