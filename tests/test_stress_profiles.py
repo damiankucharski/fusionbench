@@ -79,7 +79,7 @@ def test_exact_duplicates_and_brier_preserving_confusion():
         )
 
 
-def test_macro_equal_weights_families_and_explicit_paired_intervals():
+def test_macro_equal_weights_scenarios_and_explicit_paired_intervals():
     rows = []
     for scenario, arms in [
         ("a", [("reference", 0.2), ("shift", 0.4)]),
@@ -121,6 +121,8 @@ def test_cli_banks_controls_groups_and_manifest(tmp_path, monkeypatch):
     seen = []
 
     class Fake(SimpleAverage):
+        seed = 0
+
         def fit(self, x, y, **options):
             seen.append(self.seed)
             return super().fit(x, y, **options)

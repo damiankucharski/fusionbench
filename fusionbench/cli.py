@@ -103,7 +103,9 @@ def _methods(names):
     if requested and (missing := set(requested) - {m.name for m in methods}):
         message = f"Install optional dependencies for: {', '.join(sorted(missing))}"
         if missing & {"okapi", "okapi_islands"}:
-            message += ". Run `uv sync --locked --group okapi` for the tested OKAPI revision."
+            message += (
+                ". Run `uv sync --locked --group okapi` for the tested OKAPI revision."
+            )
         raise SystemExit(message)
     return methods
 
@@ -136,12 +138,15 @@ def cmd_run(args):
     from fusionbench.eval.reliability import reliability_summary
     from fusionbench.eval.report import save_report
     from fusionbench.eval.runner import run_suite
+    from fusionbench.provenance import method_parameters, software_versions
 
     weights = _weights(args)
     methods = _methods(args.methods)
     print(f"methods: {[m.name for m in methods]}")
+    scenarios = _scenarios(weights, args.param)
+    settings = {m.name: method_parameters(m) for m in methods}
     df = run_suite(
-        _scenarios(weights, args.param),
+        scenarios,
         methods=methods,
         n_per_split=args.n,
         seed=args.seed,
@@ -152,6 +157,18 @@ def cmd_run(args):
     summarize_suite(df, weights=weights).to_csv(out / "mechanisms.csv", index=False)
     manifest = {
         "fusionbench_version": __version__,
+        "software": software_versions(),
+        "method_parameters": settings,
+        "rng_protocol": "sequential_fit_test",
+        "banks": [
+            {
+                "scenario": row.scenario_id,
+                "effective_parameters": json.loads(row.scenario_parameters),
+                "primary_metric": row.primary_metric,
+                "data_sha256": row.data_sha256,
+            }
+            for row in df.drop_duplicates("scenario_id").itertuples()
+        ],
         "taxonomy": TAXONOMY_VERSION,
         "seed": args.seed,
         "n_per_split": args.n,
@@ -203,6 +220,15 @@ def cmd_sweep(args):
 
     methods = _methods(args.methods)
     print(f"methods: {[m.name for m in methods]}")
+    valid_controls = {
+        "sample_efficiency": {"fit_ns", "bank_n", "seeds"},
+        "reliability": {"fit_ns", "noises"},
+        "optimism": {"deltas"},
+        "competence": {"accuracies"},
+    }
+    for key in sorted(set.union(*valid_controls.values()) - valid_controls[args.kind]):
+        if getattr(args, key) is not None:
+            raise SystemExit(f"--{key.replace('_', '-')} does not apply to {args.kind}")
     if args.kind == "sample_efficiency":
         fit_ns = args.fit_ns or [64, 128, 256, 512, 2048]
         seeds = args.seeds or [args.seed]
@@ -214,12 +240,15 @@ def cmd_sweep(args):
             seeds=seeds,
             bank_n=args.bank_n,
         )
-        save_sweep(df, "fit_n", args.out, title=f"{args.scenario}: sample-efficiency sweep")
+        save_sweep(
+            df, "fit_n", args.out, title=f"{args.scenario}: sample-efficiency sweep"
+        )
         print(sweep_table(df, "fit_n").round(4).to_string())
     elif args.kind == "reliability":
         sc = SCENARIOS[args.scenario]()
         fit_ns = args.fit_ns or [
-            args.n, *(size for size in (5_000, 1_000, 300, 100) if size < args.n)
+            args.n,
+            *(size for size in (5_000, 1_000, 300, 100) if size < args.n),
         ]
         noises = args.noises or [0.0]
         df = reliability_sweep(
@@ -243,14 +272,14 @@ def cmd_sweep(args):
         )
         print(sweep_table(df, "optimism").round(3).to_string())
     else:
-        cls = SCENARIOS[args.scenario]
         accs = args.accuracies or [0.6, 0.7, 0.8, 0.9, 0.95]
         df = competence_sweep(
-            cls, methods, accuracies=accs, n_per_split=args.n, seed=args.seed
+            args.scenario, methods, accuracies=accs, n_per_split=args.n, seed=args.seed
         )
         save_sweep(df, "accuracy", args.out, title=f"{args.scenario}: competence sweep")
         print(sweep_table(df, "accuracy").round(3).to_string())
     print(f"\nsweep written to {args.out}")
+    _check_method_errors(df)
 
 
 def add_transfer_options(parser):
@@ -405,25 +434,29 @@ def main(argv=None):
         choices=["reliability", "sample_efficiency", "competence", "optimism"],
         default="reliability",
     )
-    s.add_argument("--scenario", required=True)
+    s.add_argument("--scenario", required=True, choices=SCENARIOS)
     s.add_argument("--out", default="results/sweep")
     s.add_argument("--n", type=int, default=50_000)
-    s.add_argument("--seed", type=int, default=0)
-    s.add_argument("--seeds", type=int, nargs="*", help="data seeds for sample_efficiency")
+    seeds = s.add_mutually_exclusive_group()
+    seeds.add_argument("--seed", type=int, default=0)
+    seeds.add_argument(
+        "--seeds", type=int, nargs="+", help="data seeds for sample_efficiency"
+    )
     s.add_argument(
         "--methods",
-        nargs="*",
+        nargs="+",
         choices=FACTORIES,
         help="fusion methods; OKAPI comparisons include the three reference methods",
     )
-    s.add_argument("--fit-ns", type=int, nargs="*", dest="fit_ns")
+    s.add_argument("--fit-ns", type=int, nargs="+", dest="fit_ns")
     s.add_argument(
-        "--bank-n", type=int,
+        "--bank-n",
+        type=int,
         help="parent rows per split for sample_efficiency (at least max(fit sizes, test size))",
     )
-    s.add_argument("--noises", type=float, nargs="*")
-    s.add_argument("--accuracies", type=float, nargs="*")
-    s.add_argument("--deltas", type=float, nargs="*")
+    s.add_argument("--noises", type=float, nargs="+")
+    s.add_argument("--accuracies", type=float, nargs="+")
+    s.add_argument("--deltas", type=float, nargs="+")
     s.set_defaults(func=cmd_sweep)
 
     grid = sub.add_parser(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 
@@ -14,6 +16,7 @@ from fusionbench.eval.metrics import (
 )
 from fusionbench.methods.averaging import CaruanaSelection, TopN
 from fusionbench.methods.registry import FACTORIES, default_methods
+from fusionbench.provenance import check_paired_data, data_digest
 from fusionbench.types import Dataset
 
 
@@ -24,6 +27,13 @@ def _regret(primary: str, oracle_val: float, method_val: float) -> float:
         if HIGHER_BETTER[primary]
         else (method_val - oracle_val)
     )
+
+
+def _readonly(array: np.ndarray) -> np.ndarray:
+    """Disallow accidental in-place changes without freezing the caller's array."""
+    view = array.view()
+    view.flags.writeable = False
+    return view
 
 
 def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
@@ -59,6 +69,9 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
             )
         )
 
+    fit_x = _readonly(ds.fit_preds)
+    fit_y = _readonly(ds.fit_y)
+    test_x = _readonly(ds.test_preds)
     for method in methods:
         if isinstance(method, str):
             if method not in FACTORIES:
@@ -75,16 +88,16 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
                     else {}
                 )
                 method.fit(
-                    ds.fit_preds,
-                    ds.fit_y,
+                    fit_x,
+                    fit_y,
                     task=ds.task,
                     n_classes=ds.n_classes,
                     **options,
                 )
-            fit_pred = method.predict(ds.fit_preds)
+            # A method may reuse its output buffer on the next predict call.
+            fit_m = score(fit_y, method.predict(fit_x), ds.n_classes)
             with pt.measure():
-                test_pred = method.predict(ds.test_preds)
-            fit_m = score(ds.fit_y, fit_pred, ds.n_classes)
+                test_pred = method.predict(test_x)
             test_m = score(ds.test_y, test_pred, ds.n_classes)
             excess = (
                 expected_excess_brier(test_pred, ds.test_oracle)
@@ -118,6 +131,7 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
                 excess_brier=excess,
             )
         )
+        rows[-1]["method_seed"] = getattr(method, "seed", None)
         if isinstance(method, (TopN, CaruanaSelection)):
             rows[-1].update(n_selected=method.n_selected_, fit_metric=method.metric_)
         variant_meta = getattr(method, "variant_metadata_", None)
@@ -132,6 +146,17 @@ def evaluate_dataset(ds: Dataset, methods=None) -> pd.DataFrame:
         )
     df = pd.DataFrame(rows)
     df["scenario_id"] = ds.meta.get("scenario_id", ds.name)
+    if "scenario_id" in ds.meta and "seed" in ds.meta:
+        df["data_seed"] = ds.meta["seed"]
+        df["rng_protocol"] = "sequential_fit_test"
+    if "scenario_id" in ds.meta and "parameters" in ds.meta:
+        settings = ds.meta.get("effective_parameters", ds.meta["parameters"])
+        df["scenario_parameters"] = json.dumps(settings, sort_keys=True)
+    df["fit_rows"] = len(ds.fit_y)
+    df["test_rows"] = len(ds.test_y)
+    df["data_sha256"] = data_digest(
+        ds.model_ids, ds.fit_preds, ds.fit_y, ds.test_preds, ds.test_y
+    )
     df["expected_winner"] = df["method"].isin(ds.expected_winners)
     return df
 
@@ -193,6 +218,7 @@ def run_suite(
         ds = sc.build(n_per_split=n_per_split, seed=seed)
         frame = evaluate_dataset(ds, methods)
         frame["data_seed"] = seed
+        frame["rng_protocol"] = "sequential_fit_test"
         frames.append(frame)
     if not frames:
         raise ValueError("Select at least one scenario")
@@ -219,6 +245,8 @@ def summarize_suite(results, *, weights=None):
         raise ValueError(
             "A benchmark requires one result per scenario, method and data_seed; select one configuration before aggregating"
         )
+    if "data_seed" in rows:
+        check_paired_data(rows, [keys, "data_seed"])
     if weights is None:
         shares = dict.fromkeys(rows[keys].unique(), 1.0)
     elif isinstance(weights, Mapping):

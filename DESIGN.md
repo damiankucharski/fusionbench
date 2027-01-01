@@ -12,7 +12,7 @@ The reference minimizes expected Brier loss among rules using only that observat
 
 ## Experimental Controls
 
-- **Paired evaluation:** Always fit and score competing methods on identical fitting and test rows. Rank `Top-N` prefixes and tune hyperparameters exclusively on the fitting split.
+- **Paired evaluation:** Always fit and score competing methods on identical fitting and test rows. Rank `Top-N` prefixes and tune hyperparameters exclusively on the fitting split. Check the ordered data digest for each paired comparison. Record the sampling protocol and selection metric, since profiles and suite runs can draw different test rows from the same seed.
 - **Inference across seeds:** Use packaged offline reference datasets for exact implementation checks, and generate fresh seeds via `generate_dataset` to estimate sampling uncertainty.
 - **Grouping by scene:** In grouped scenarios (`grouped_rare_event`, `shared_error_bloc`, `rare_scene_specialist`), keep all rows sharing a `scene_id` together during validation splits or bootstrap resampling.
 - **Explicit weighting:** The default macro score weights all 36 standard scenarios (`standard-v8`) equally; two additional built-in generators (`multiclass_provider_panel`, `shared_confusion_panel`) sit outside `standard-v8`. Weights over mechanism families and application profiles should be declared before inspecting test results and published alongside individual scenario scores.

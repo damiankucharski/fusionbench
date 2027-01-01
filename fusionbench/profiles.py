@@ -14,7 +14,18 @@ from scipy.stats import t
 from fusionbench import __version__, get_scenario
 from fusionbench.eval.transfer_grid import brier
 from fusionbench.methods.averaging import CaruanaSelection, TopN
-from fusionbench.methods.registry import DEFAULT_METHODS, FACTORIES, comparison_names
+from fusionbench.methods.registry import (
+    DEFAULT_METHODS,
+    FACTORIES,
+    comparison_names,
+    seed_method,
+)
+from fusionbench.provenance import (
+    check_paired_data,
+    data_digest,
+    method_parameters,
+    software_versions,
+)
 from fusionbench.scenarios.registry import STANDARD_SCENARIOS
 
 PROFILE_VERSION = "stress-v1"
@@ -239,6 +250,9 @@ def _one_bank(name, profile, settings, seed, search_seed, fit_rows, test_rows, m
     scenario = get_scenario(name, **settings)
     x, y, _, fit_masks = _draw(scenario, name, seed, "fit", fit_rows)
     test, target, oracle, test_masks = _draw(scenario, name, seed, "test", test_rows)
+    for array in (x, y, test):
+        array.setflags(write=False)
+    data_id = data_digest(scenario.model_ids(), x, y, test, target)
     records = []
     groups = []
     for name_method in methods:
@@ -247,21 +261,25 @@ def _one_bank(name, profile, settings, seed, search_seed, fit_rows, test_rows, m
             raise ValueError(
                 f"Requested method {name_method!r} is unavailable; install its optional dependencies"
             )
-        if name_method in {"okapi", "nsga3", "tpot"}:
-            model.seed = search_seed
+        method_seed = seed_method(model, search_seed)
+        parameters = method_parameters(model)
         options = (
             {"primary_metric": "brier"}
             if isinstance(model, (TopN, CaruanaSelection))
             else {}
         )
         model.fit(x, y, task=scenario.task, n_classes=scenario.n_classes, **options)
+        fit_loss = brier(model.predict(x), y)
         p = model.predict(test)
         key = {
             "scenario": name,
             "profile": profile,
             "data_seed": seed,
-            "search_seed": search_seed,
+            "search_seed": method_seed,
+            "data_sha256": data_id,
+            "rng_protocol": "independent_fit_test",
             "method": name_method,
+            "fit_metric": getattr(model, "metric_", None),
         }
         test_loss = brier(p, target)
         records.append(
@@ -272,13 +290,14 @@ def _one_bank(name, profile, settings, seed, search_seed, fit_rows, test_rows, m
                 "providers": x.shape[1],
                 "classes": x.shape[2],
                 "profile_parameters": json.dumps(settings, sort_keys=True),
+                "method_parameters": json.dumps(parameters, sort_keys=True),
                 "fit_class_counts": json.dumps(
                     np.bincount(y, minlength=x.shape[2]).tolist()
                 ),
                 "test_class_counts": json.dumps(
                     np.bincount(target, minlength=x.shape[2]).tolist()
                 ),
-                "fit_brier": brier(model.predict(x), y),
+                "fit_brier": fit_loss,
                 "test_brier": test_loss,
                 "oracle_test_brier": brier(oracle, target)
                 if oracle is not None
@@ -303,8 +322,9 @@ def _one_bank(name, profile, settings, seed, search_seed, fit_rows, test_rows, m
 
 
 def summarize_profiles(results):
-    """Average seeds within each setting, settings within family, then families equally."""
+    """Average seeds within settings, then settings within each equally weighted scenario."""
     keys = ["scenario", "profile", "data_seed"]
+    check_paired_data(results, keys)
     coverage = results.pivot(index=keys, columns="method", values="test_brier")
     if coverage.empty or not np.isfinite(coverage.values).all():
         raise ValueError("Each bank must contain one finite Brier per selected method")
@@ -441,6 +461,7 @@ def run_profiles(
             records.extend(record)
             groups.extend(group)
     raw = pd.DataFrame(records)
+    raw["search_seed"] = pd.array([r["search_seed"] for r in records], dtype="Int64")
     result = {
         "cells": raw,
         "groups": pd.DataFrame(
@@ -450,7 +471,10 @@ def run_profiles(
                 "profile",
                 "data_seed",
                 "search_seed",
+                "data_sha256",
+                "rng_protocol",
                 "method",
+                "fit_metric",
                 "group",
                 "fit_rows",
                 "test_rows",
@@ -467,6 +491,8 @@ def run_profiles(
             frame.to_csv(folder / (filename + ".csv"), index=False)
         description = {
             "profile_version": PROFILE_VERSION,
+            "software": software_versions(),
+            "selection_metric_top_n_caruana": "brier",
             "fusionbench_version": __version__,
             "fit_rows": fit_rows,
             "test_rows": test_rows,

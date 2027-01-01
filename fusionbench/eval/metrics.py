@@ -17,6 +17,8 @@ from sklearn.metrics import (
 )
 from sklearn.preprocessing import label_binarize
 
+from fusionbench.types import _check_probabilities
+
 METRIC_NAMES = (
     "accuracy",
     "balanced_accuracy",
@@ -73,6 +75,8 @@ def expected_excess_brier(p: np.ndarray, oracle: np.ndarray) -> float:
     """
     if np.ndim(p) != 2 or np.shape(p) != np.shape(oracle):
         raise ValueError("Predictions and oracle must have matching [N, C] shapes")
+    _check_probabilities("predictions", np.asarray(p), np.shape(oracle))
+    _check_probabilities("oracle", np.asarray(oracle), np.shape(p))
     delta = normalize_proba(p) - normalize_proba(oracle)
     return float(np.mean(np.sum(delta**2, axis=1)))
 
@@ -82,6 +86,9 @@ def score(
 ) -> dict[str, float]:
     """Compute requested metrics for a single-label probability matrix [N, C]."""
     y = np.asarray(y_true).astype(int).ravel()
+    # Normalization absorbs rounding error only. Reject invalid model outputs
+    # before clipping could turn e.g. all-zero rows into uniform forecasts.
+    _check_probabilities("predictions", np.asarray(proba), (len(y), n_classes))
     p = normalize_proba(proba)
     y_hat = p.argmax(axis=1)
 

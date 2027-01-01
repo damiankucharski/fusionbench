@@ -81,10 +81,12 @@ def test_excess_brier_uses_the_same_normalization_as_the_report():
         name = "scaled"
 
         def predict(self, preds):
-            return 2.0 * super().predict(preds)
+            return (1.0 + 1e-7) * super().predict(preds)
 
     bank = generate_dataset("committee", n_per_split=128, seed=11)
-    rows = evaluate_dataset(bank, [SimpleAverage(), ScaledAverage()]).set_index("method")
+    rows = evaluate_dataset(bank, [SimpleAverage(), ScaledAverage()]).set_index(
+        "method"
+    )
     for metric in ("test_brier", "test_expected_excess_brier"):
         assert rows.loc["scaled", metric] == pytest.approx(
             rows.loc["simple_average", metric], abs=1e-12

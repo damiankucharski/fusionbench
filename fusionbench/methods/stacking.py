@@ -9,6 +9,8 @@ fair competitor that is *not* OKAPI.
 
 from __future__ import annotations
 
+from inspect import signature
+
 import numpy as np
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import HistGradientBoostingClassifier
@@ -23,6 +25,15 @@ from fusionbench.methods.base import Method, flatten
 def _logit(p: np.ndarray, eps: float = 1e-6) -> np.ndarray:
     p = np.clip(p, eps, 1 - eps)
     return np.log(p / (1 - p))
+
+
+def _regularization(c_value: float) -> dict[str, float]:
+    """scikit-learn 1.10 renamed the inverse penalty C to the penalty alpha."""
+    if c_value <= 0 or np.isnan(c_value):
+        raise ValueError("c_value must be positive")
+    if "alpha" in signature(LogisticRegression).parameters:
+        return {"alpha": 1.0 / c_value}
+    return {"C": c_value}
 
 
 class _Stacker(Method):
@@ -44,7 +55,7 @@ class _Stacker(Method):
             DummyClassifier(strategy="prior")
             if len(np.unique(labels)) == 1
             else LogisticRegression(
-                C=self.c_value, solver="lbfgs", max_iter=self.max_iter
+                solver="lbfgs", max_iter=self.max_iter, **_regularization(self.c_value)
             )
         )
         self.model = make_pipeline(StandardScaler(), estimator)

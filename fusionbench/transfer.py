@@ -2,20 +2,16 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
-import platform
-from importlib import metadata, resources
+from importlib import resources
 from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
-import numpy as np
 import pandas as pd
 import yaml
 
-from fusionbench import __version__
 from fusionbench.eval.transfer_grid import (
     MODES,
     STREAMS,
@@ -25,7 +21,8 @@ from fusionbench.eval.transfer_grid import (
     noisy_labels,
 )
 from fusionbench.methods.averaging import CaruanaSelection, TopN
-from fusionbench.methods.registry import FACTORIES, comparison_names
+from fusionbench.methods.registry import FACTORIES, comparison_names, seed_method
+from fusionbench.provenance import array_digest, software_versions
 from fusionbench.scenarios.blocks import SHIFTS, default_target_shift, draw_block  # noqa: F401 (public historical shift catalog)
 from fusionbench.scenarios.registry import SCENARIOS, _validated_defaults
 
@@ -161,32 +158,6 @@ def _first_seed(cfg, scenario):
     return cfg["base_seed"] + 1000 * scenario["seed_slot"]
 
 
-def _digest(array):
-    return hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()
-
-
-def _software():
-    versions = {"fusionbench": __version__, "python": platform.python_version()}
-    for pkg in ("numpy", "scipy", "scikit-learn", "pandas", "PyYAML", "okapi", "torch"):
-        try:
-            dist = metadata.distribution(pkg)
-        except metadata.PackageNotFoundError:
-            continue
-        versions[pkg] = dist.version
-        origin = dist.read_text("direct_url.json")
-        if origin:
-            vcs = json.loads(origin).get("vcs_info", {})
-            if "commit_id" in vcs:
-                versions[pkg + "_commit"] = vcs["commit_id"]
-    source = Path(__file__).parent
-    checksum = hashlib.sha256()
-    for path in sorted(source.rglob("*.py")):
-        checksum.update(path.relative_to(source).as_posix().encode() + b"\0")
-        checksum.update(hashlib.sha256(path.read_bytes()).digest())
-    versions["fusionbench_python_sha256"] = checksum.hexdigest()
-    return versions
-
-
 def _bank(name, spec, seed, repeat, config):
     knobs = spec["knobs"]
     scenario = SCENARIOS[name](**knobs)
@@ -204,9 +175,9 @@ def _bank(name, spec, seed, repeat, config):
         "data_seed": seed,
         "providers": list(scenario.model_ids()),
         "classes": scenario.n_classes,
-        "development_inputs_sha256": _digest(x),
+        "development_inputs_sha256": array_digest(x),
         "annotations": {},
-        "validation_inputs_sha256": _digest(vx),
+        "validation_inputs_sha256": array_digest(vx),
         "validation_annotations": {},
         "test_conditions": [],
     }
@@ -214,7 +185,7 @@ def _bank(name, spec, seed, repeat, config):
     for noise in config["dev_noise"]:
         labels = noisy_labels(y, scenario.n_classes, seed, noise)
         labels.setflags(write=False)
-        bank["annotations"][str(noise)] = _digest(labels)
+        bank["annotations"][str(noise)] = array_digest(labels)
         validation_labels = noisy_labels(
             vy,
             scenario.n_classes,
@@ -223,13 +194,11 @@ def _bank(name, spec, seed, repeat, config):
             stream=STREAMS["validation_annotation_noise"],
         )
         validation_labels.setflags(write=False)
-        bank["validation_annotations"][str(noise)] = _digest(validation_labels)
+        bank["validation_annotations"][str(noise)] = array_digest(validation_labels)
         validation_losses = {}
         for method_id in config["methods"]:
             model = FACTORIES[method_id]()
-            method_seed = None
-            if hasattr(model, "seed"):
-                model.seed = method_seed = seed
+            method_seed = seed_method(model, seed)
             extra = (
                 {"primary_metric": "brier"}
                 if isinstance(model, (TopN, CaruanaSelection))
@@ -293,8 +262,8 @@ def _bank(name, spec, seed, repeat, config):
             {
                 "mode": mode,
                 "severity": severity,
-                "inputs_sha256": _digest(preds),
-                "labels_sha256": _digest(target),
+                "inputs_sha256": array_digest(preds),
+                "labels_sha256": array_digest(target),
             }
         )
         risks = {noise: {} for noise in config["dev_noise"]}
@@ -385,7 +354,7 @@ def run_transfer(config, out):
     manifest = {
         "schema_version": 1,
         "config": cfg,
-        "software": _software(),
+        "software": software_versions(),
         "seed_formula": "base_seed + 1000 * scenario.seed_slot + replicate",
         "streams": STREAMS,
         "banks": banks,

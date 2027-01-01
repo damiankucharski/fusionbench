@@ -18,7 +18,7 @@ from fusionbench.methods.averaging import (
 )
 from fusionbench.methods.base import Method
 from fusionbench.methods.nsga3 import NSGA3
-from fusionbench.methods.okapi import OKAPIMethod, OkapiIslandsMethod
+from fusionbench.methods.okapi import OkapiIslandsMethod, OKAPIMethod
 from fusionbench.methods.operators import OpClose, OpFar, OpMax, OpMin
 from fusionbench.methods.stacking import StackingGBDT, StackingLogit, StackingLR
 from fusionbench.methods.tpot import TPOTMethod
@@ -61,6 +61,14 @@ CORE = [
     "stacking_logit",
     "stacking_gbdt",
 ]
+
+
+def seed_method(method: Method, seed: int) -> int | None:
+    """Set the search seed on stochastic adapters. Deterministic ones have none."""
+    if not hasattr(method, "seed"):
+        return None
+    method.seed = seed
+    return method.seed
 
 
 def comparison_names(names: list[str] | None) -> list[str] | None:
