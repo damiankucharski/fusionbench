@@ -64,7 +64,7 @@ Other outputs include:
 
 ## Evaluating a Custom Fusion Method
 
-Subclass `fusionbench.methods.base.Method` and implement `fit` and `predict`:
+Subclass `fusionbench.methods.base.Method` and implement `fit` and `predict`. The evaluator passes read-only predictions and labels to each method. Make a private copy before any in-place transformation. Return one vector of class probabilities per row, in the dataset's class order. An invalid shape, a negative entry or a row whose sum differs from one by more than `1e-5` produces a method error. Inspect the `error` column before drawing conclusions.
 
 ```python
 import numpy as np
@@ -129,6 +129,23 @@ Run full benchmark suites, mechanism family slices, parameter intervention sweep
     ```
 
     The transfer grid separates fitting data, an independent validation split for selecting among fusion methods, and a perturbed deployment test split.
+
+## Comparing results across runs
+
+A seed identifies a draw **within a sampling protocol**. The two protocols below can share a fit set and still produce different test sets. The default selection metric can also change the fitted ensemble.
+
+| Entry point | How the two splits are generated | Top-N and Caruana selection |
+| --- | --- | --- |
+| `run_suite` or `fusionbench run` | One generator draws fit, then test | Scenario primary metric, unless the Python method specifies a metric |
+| `run_profiles` or `fusionbench profiles` | Independent streams `[seed, 0]` and `[seed, 1]` | Brier loss |
+
+For example, the `reference` profile of `committee` uses its default generator parameters. It still selects the prefix by Brier loss, whereas the suite defaults to macro-F1. Compare methods within a single run when possible. To check a paired comparison across files, match `data_sha256` for the ordered providers, predictions and labels, and check the fitting and scoring rules separately. The digest excludes the oracle. The `run.json` and profile `manifest.json` files also record the code digest and software versions.
+
+In profile results, `data_seed` identifies the sampling seed. The `search_seed` column records the seed passed to each stochastic method. A blank cell denotes a method without that setting. The manifest contains the requested search seed. Changing this seed alone leaves the data fixed. Two searches can still return the same answer.
+
+For a series of draws, `winners()` ranks methods by the mean test score on the same data seeds within each condition. Methods with incomplete scores are excluded from that ranking. Exact ties are broken by method ID. `sweep_table()` keeps distinct scenarios and primary metrics on separate rows. A missing or failed draw leaves the corresponding mean undefined. `reliability_summary()` describes a single draw per scenario. Select a seed and a condition before calling it on repeated experiments.
+
+Use `--kind competence` only for scenarios with an `accuracy` parameter, such as `committee`. Other scenarios can use different controls. For example, `native_switch` exposes `mixing`. A parameter must be valid for every selected scenario.
 
 ## How a sample-efficiency curve is drawn
 

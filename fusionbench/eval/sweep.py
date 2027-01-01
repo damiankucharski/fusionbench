@@ -14,7 +14,7 @@ from numbers import Integral
 import pandas as pd
 
 from fusionbench.eval.degrade import add_optimism, degrade_fit
-from fusionbench.eval.report import _ok_mask
+from fusionbench.eval.report import CONDITIONS, _paired_means, add_primary
 from fusionbench.eval.runner import evaluate_dataset
 from fusionbench.eval.sampling import sample_efficiency_bank
 
@@ -42,6 +42,7 @@ def reliability_sweep(
             df["fit_n"] = len(dd.fit_y)
             df["requested_fit_n"] = fit_n
             df["sampling"] = "source"
+            df["data_seed"] = int(seed)
             df["label_noise"] = noise
             frames.append(df)
     return pd.concat(frames, ignore_index=True)
@@ -152,23 +153,28 @@ def competence_sweep(
 
 
 def sweep_table(df: pd.DataFrame, axis) -> pd.DataFrame:
-    """Pivot: rows = axis value(s), cols = method, values = test primary metric.
+    """Mean primary scores over paired draws, retaining distinct conditions.
 
-    When multiple ``label_noise`` conditions are present and ``axis`` does not
-    already include ``"label_noise"``, noise is kept as an index level so distinct
-    corruption regimes are never silently averaged together.
+    Mixed scenarios carry both scenario and primary metric in the index.
+    A method missing any draw in a cell receives NaN for that cell.
     """
-    comp = df[(df.method != "oracle") & _ok_mask(df)].copy()
-    primary = comp["primary_metric"].iloc[0]
-    comp["test_primary"] = comp[f"test_{primary}"]
-    index = [axis] if isinstance(axis, str) else list(axis)
+    axes = [axis] if isinstance(axis, str) else list(axis)
+    # A competence sweep changes the generated bank name with each accuracy.
+    scenario = "scenario_id" if "accuracy" in df and "scenario_id" in df else "scenario"
+    facets = []
     if (
-        "label_noise" not in index
-        and "label_noise" in comp.columns
-        and comp["label_noise"].nunique(dropna=False) > 1
+        df[scenario].nunique(dropna=False) > 1
+        or df["primary_metric"].nunique(dropna=False) > 1
     ):
-        index.insert(0, "label_noise")
-    return comp.pivot_table(index=index, columns="method", values="test_primary")
+        facets.extend([scenario, "primary_metric"])
+    facets.extend(
+        key for key in CONDITIONS if key in df and df[key].nunique(dropna=False) > 1
+    )
+    index = [key for key in facets if key not in axes] + axes
+    means = _paired_means(add_primary(df), index, ["test_primary"])
+    if means.empty:
+        raise ValueError("A sweep table requires at least one competing method")
+    return means.pivot(index=index, columns="method", values="test_primary")
 
 
 def save_sweep(df: pd.DataFrame, axis: str, out_dir, title: str = "") -> None:
@@ -184,35 +190,35 @@ def save_sweep(df: pd.DataFrame, axis: str, out_dir, title: str = "") -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    if isinstance(table.index, pd.MultiIndex):
-        levels = table.index.get_level_values(0).unique().tolist()
-        fig, axes = plt.subplots(
-            1, len(levels), figsize=(6.2 * len(levels), 4.6), sharey=True
+    # The last index level is the horizontal axis. Each remaining combination
+    # gets a separate panel and scale, even when the metrics differ.
+    facets = table.index.names[:-1]
+    panels = table.index.droplevel(-1).unique().tolist() if facets else [()]
+    cols = min(3, len(panels))
+    rows = (len(panels) + cols - 1) // cols
+    fig, axes = plt.subplots(rows, cols, figsize=(7 * cols, 4.6 * rows), squeeze=False)
+    for ax, key in zip(axes.flat, panels, strict=False):
+        sub = table.loc[key] if facets else table
+        values = key if isinstance(key, tuple) else (key,)
+        settings = dict(zip(facets, values, strict=True))
+        metric = (
+            settings.pop("primary_metric", None) or df["primary_metric"].unique().item()
         )
-        if len(levels) == 1:
-            axes = [axes]
-        for ax, level in zip(axes, levels, strict=True):
-            sub = table.loc[level]
-            sub.plot(marker="o", ax=ax)
-            ax.set_xlabel(axis)
-            ax.set_ylabel("test primary metric")
-            ax.set_title(f"{title or axis} (label_noise={level})")
-            if axis == "fit_n":
-                ax.set_xscale("log")
-            ax.grid(True, alpha=0.3)
-            ax.legend(fontsize=7, ncol=2)
-        fig.tight_layout()
-        fig.savefig(out / f"sweep_by_{axis}.png", dpi=120)
-        plt.close(fig)
-    else:
-        ax = table.plot(marker="o", figsize=(8, 5))
+        subtitle = ", ".join(f"{k}={v}" for k, v in settings.items())
+        ax.set_title("\n".join(filter(None, (title or axis, subtitle))), wrap=True)
+        if sub.isna().all().all():
+            ax.set_axis_off()
+            ax.text(0.5, 0.5, "No complete paired scores", ha="center")
+            continue
+        sub.plot(marker="o", ax=ax)
         ax.set_xlabel(axis)
-        ax.set_ylabel("test primary metric")
-        ax.set_title(title or f"sweep over {axis}")
+        ax.set_ylabel(f"test {metric}")
         if axis == "fit_n":
             ax.set_xscale("log")
         ax.grid(True, alpha=0.3)
         ax.legend(fontsize=7, ncol=2)
-        plt.tight_layout()
-        plt.savefig(out / f"sweep_by_{axis}.png", dpi=120)
-        plt.close()
+    for ax in axes.flat[len(panels) :]:
+        ax.remove()
+    fig.tight_layout()
+    fig.savefig(out / f"sweep_by_{axis}.png", dpi=120)
+    plt.close(fig)

@@ -199,3 +199,38 @@ def test_saved_draw_keeps_seed_and_generator_config(tmp_path):
     assert set(result.data_seed) == {13}
     assert set(result.rng_protocol) == {"sequential_fit_test"}
     assert json.loads(result.scenario_parameters.iloc[0])["k"] == 2
+
+
+def test_repeats_must_share_generator_settings_even_with_one_display_name():
+    from fusionbench.eval.report import winners
+
+    data = pd.concat(
+        [
+            run_suite(
+                [get_scenario("grouped_rare_event", common_error_share=share)],
+                ["simple_average"],
+                seed=seed,
+                n_per_split=32,
+            )
+            for seed, share in [(0, 0), (1, 0.75)]
+        ],
+        ignore_index=True,
+    )
+    assert data.scenario.nunique() == 1
+    for aggregate in (summarize_suite, winners):
+        with pytest.raises(ValueError, match="one generator configuration"):
+            aggregate(data)
+
+
+def test_nonfinite_metric_cannot_win_reliability_diagnostics():
+    from fusionbench.eval.reliability import reliability_summary
+
+    rows = run_suite("committee", ["simple_average", "top_n"], n_per_split=32)
+    rows.loc[rows.method == "top_n", ["fit_macro_f1", "test_macro_f1"]] = np.nan
+    summary = reliability_summary(rows)
+    assert (
+        summary.selected_by_fit.item()
+        == summary.actual_test_best.item()
+        == "simple_average"
+    )
+    assert np.isnan(summary.spearman_fit_test.item())
